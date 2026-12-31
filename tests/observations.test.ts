@@ -24,6 +24,19 @@ test('observes explicit local imports and only environment names, omits strings,
  assert.equal((await run(r,'verify')).ok,true);
 });
 
+test('resolves explicit JavaScript extensions to unique TypeScript sources',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.ts'),`import './plain.js';\nimport './view.js';\nimport './module.mjs';\nimport './common.cjs';\nimport './prefer.js';\nimport './ambiguous.js';\nimport './missing.js';\nimport './wrong.mjs';\n`);
+ for(const name of ['plain.ts','view.tsx','module.mts','common.cts','prefer.js','prefer.ts','ambiguous.ts','ambiguous.tsx','wrong.ts']){
+  await writeFile(join(r,name),'export const value = 1;');
+ }
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any;
+ assert.deepEqual(arch.relationships.map((e:any)=>[e.from,e.to]),[
+  ['main.ts','common.cts'],['main.ts','module.mts'],['main.ts','plain.ts'],['main.ts','prefer.js'],['main.ts','view.tsx']
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('Python and Go simple local imports and literal environment names; no default values',async()=>{
  const r=await root();await mkdir(join(r,'local'));await mkdir(join(r,'goutil'));
  await writeFile(join(r,'main.py'),`from local.util import function\nimport os\nport=os.getenv('PORT', 'SYNTHETIC_DEFAULT')\nother=os.environ['HOME']\n# os.getenv('SYNTHETIC_COMMENT')\ntext='''\nos.getenv('SYNTHETIC_STRING')\n'''\n`);
