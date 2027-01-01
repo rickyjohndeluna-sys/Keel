@@ -178,6 +178,10 @@ test('pyproject.toml PDM, Hatch and uv dependency lists are observed',async()=>{
  assert.deepEqual(hatch.frameworks,['Flask']);
  const uv=await pythonDependencies('[project]\nname = "x"\n[tool.uv]\ndev-dependencies = ["pytest>=8"]\n');
  assert.deepEqual(uv.found,['python pytest >=8']);
+ const build=await pythonDependencies('[build-system]\nrequires = ["setuptools>=64", "numpy>=2"]\n');
+ assert.deepEqual(build.found,['python numpy >=2','python setuptools >=64']);
+ const script=await pythonDependencies('[project]\nname = "x"\n[tool.hatch.envs.default]\ndependencies = ["pytest>=8"]\n[tool.hatch.envs.default.scripts]\ndependencies = ["make"]\n');
+ assert.deepEqual(script.found,['python pytest >=8']);
 });
 
 test('pyproject.toml of another tool keeps its known names, and a malformed one warns and keeps what was read',async()=>{

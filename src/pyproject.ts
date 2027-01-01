@@ -94,11 +94,12 @@ export function pyprojectRequirements(toml:string):{requirements:Requirement[];c
 function declares(path:string[]):boolean{
   if(path[0]==="project")return (path.length===2&&path[1]==="dependencies")||(path.length===3&&path[1]==="optional-dependencies");
   if(path[0]==="dependency-groups")return path.length===2;
+  if(path[0]==="build-system")return path.length===2&&path[1]==="requires";
   // Non-Poetry tools keep dependency lists in their own tables; read only those tables.
   if(path[0]!=="tool")return false;
   if(path[1]==="pdm")return path[2]==="dependencies"||path[2]==="dev-dependencies";
-  if(path[1]==="hatch")return path[2]==="envs"&&(path[path.length-1]==="dependencies"||path[path.length-1]==="extra-dependencies");
-  if(path[1]==="uv")return path[path.length-1]==="dependencies"||path[path.length-1]==="dev-dependencies";
+  if(path[1]==="hatch")return path.length===5&&path[2]==="envs"&&(path[4]==="dependencies"||path[4]==="extra-dependencies");
+  if(path[1]==="uv")return path.length===3&&(path[2]==="dependencies"||path[2]==="dev-dependencies");
   return false;
 }
 
