@@ -274,7 +274,7 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
-  dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name)||String(a.constraint??"").localeCompare(String(b.constraint??""))):a.ecosystem.localeCompare(b.ecosystem));
+  dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
   const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
   const snapshot = {project, modules, dependencies, commands, metadata, manifests:sorted(manifests), nodeScriptNames:sorted(nodeScriptNames), manager:manager??null};
