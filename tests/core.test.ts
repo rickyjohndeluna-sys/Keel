@@ -275,6 +275,50 @@ test('manual command conflict is visible; update does not silently overwrite',as
  assert.equal((await core(root,'verify')).ok,false);
 });
 
+test('update --keep-local resolves command drift without replacing the manual plan',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'main.py'),'');
+ await core(root,'init');
+ const run=await readData(root,'.keel/run.yaml') as R;
+ const manual={argv:['python','-m','pytest','-q','tests'],source:'local plan'};
+ run.commands.test=manual;
+ await writeData(root,'.keel/run.yaml',run,{overwrite:true});
+ assert.equal((await core(root,'verify')).ok,true);
+ await writeFile(join(root,'pytest.ini'),'[pytest]\n');
+ const conflict=await core(root,'update');
+ assert.equal(conflict.conflicts[0].field,'commands.test');
+ assert.match(conflict.conflicts[0].message,/keel update --keep-local/);
+ assert.equal((await core(root,'update')).ok,false);
+ assert.ok((await core(root,'verify')).issues.some((x:R)=>x.code==='baseline-drift'));
+
+ assert.equal((await core(root,'update','--keep-local')).ok,true);
+ const kept=await readData(root,'.keel/run.yaml') as R;
+ assert.deepEqual(kept.commands.test,manual);
+ assert.deepEqual(kept.generation.snapshot.commands.test.argv,['python','-m','pytest']);
+ assert.equal((await core(root,'verify')).ok,true);
+ assert.deepEqual((await core(root,'update')).changed,[]);
+ await unlink(join(root,'pytest.ini'));
+ assert.equal((await core(root,'update')).conflicts[0].field,'commands.test');
+});
+
+test('update --keep-local refreshes the observation while preserving manual project metadata',async()=>{
+ const root=await nodeFixture();
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ arch.project.frameworks.push('Local framework');
+ await writeData(root,'.keel/architecture.yaml',arch,{overwrite:true});
+ await writeFile(join(root,'main.py'),'');
+ await assert.rejects(core(root,'update','--keep-local','extra'),/Usage: keel update/);
+ const conflict=await core(root,'update');
+ assert.equal(conflict.conflicts[0].field,'project');
+ assert.match(conflict.conflicts[0].message,/keel update --keep-local/);
+ assert.equal((await core(root,'update','--keep-local')).ok,true);
+ const kept=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(kept.project,arch.project);
+ assert.ok(kept.generation.snapshot.project.languages.includes('Python'));
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
 test('query/export source attribution and no invention for semantic question',async()=>{
  const root=await nodeFixture();await core(root,'init');
  const questionList=['what language','what framework','what modules','what dependencies','test command','owners','gotchas','conventions','state','progress'];
