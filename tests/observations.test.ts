@@ -95,6 +95,22 @@ test('Python and Go simple local imports and literal environment names; no defau
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
 });
 
+test('environment names read through a direct import and through import.meta.env',async()=>{
+ const r=await root();
+ await writeFile(join(r,'app.py'),`from os import getenv\nport=getenv('PORT')\nhost=getenv("HOST", "SYNTHETIC_DEFAULT")\nunknown=getenv(name)\n`);
+ await writeFile(join(r,'other.py'),`from local.util import function\nunrelated=getenv('NOT_AN_ENV_READ')\n`);
+ await writeFile(join(r,'vite.ts'),`const api=import.meta.env.VITE_API_URL;\nconst mode=import.meta.env['VITE_MODE'];\nconst plain=process.env.PLAIN;\nconst other=import.meta.env.OTHER_NAME;`);
+ await writeFile(join(r,'config.ts'),'const value = "import.meta.env.SYNTHETIC_IN_A_STRING";');
+ await run(r,'init');const spec=await readData(r,'.keel/run.yaml') as any;
+ assert.deepEqual(
+  spec.env_observations.map((x:any)=>[x.name,x.path]).sort(),
+  [['HOST','app.py'],['OTHER_NAME','vite.ts'],['PLAIN','vite.ts'],['PORT','app.py'],['VITE_API_URL','vite.ts'],['VITE_MODE','vite.ts']],
+ );
+ // a bare getenv() without "from os import getenv" is not a read, and only names are kept
+ assert.ok(!spec.env_observations.some((x:any)=>x.name==='NOT_AN_ENV_READ'||x.name==='name'));
+ assert.doesNotMatch(JSON.stringify(spec),/SYNTHETIC/);
+});
+
 test('Go package imports link to each direct non-test source in path order',async()=>{
  const r=await root();
  await writeFile(join(r,'go.mod'),'module example.invalid/project\n');
