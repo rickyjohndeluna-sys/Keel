@@ -398,3 +398,30 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
   assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
  }
 });
+
+test('dynamic route paths with brackets and $ are recorded, verified, and disallowed names count as skipped',async()=>{
+ const root=await fixture();
+ await mkdir(join(root,'app','users','[id]'),{recursive:true});
+ await mkdir(join(root,'app','[...all]'),{recursive:true});
+ await mkdir(join(root,'app','routes'),{recursive:true});
+ await mkdir(join(root,'src'),{recursive:true});
+ await writeFile(join(root,'app','shared.ts'),'export const shared = 1;\n');
+ await writeFile(join(root,'app','users','[id]','page.tsx'),'import { shared } from "../../shared";\nexport const id = shared;\n');
+ await writeFile(join(root,'app','[...all]','route.ts'),'import { shared } from "../shared";\nexport const all = shared;\n');
+ await writeFile(join(root,'app','routes','$slug.tsx'),'import { shared } from "../shared";\nexport const slug = shared;\n');
+ await writeFile(join(root,'src','bad~file.ts'),'export const bad = 1;\n');
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ const paths=arch.modules.map((m:R)=>m.path);
+ for(const p of ['app/users/[id]/page.tsx','app/[...all]/route.ts','app/routes/$slug.tsx']){
+  assert.ok(paths.includes(p),`expected ${p} in modules`);
+  assert.ok(arch.relationships.some((e:R)=>e.from===p&&e.to==='app/shared.ts'),`expected edge from ${p}`);
+ }
+ assert.ok(!paths.includes('src/bad~file.ts'));
+ assert.ok(arch.source_coverage.skipped>=1);
+ assert.equal((await core(root,'verify')).ok,true);
+ await writeFile(join(root,'app','users','[id]','loading.tsx'),'export default function Loading(){ return null; }\n');
+ const drift=await core(root,'verify');
+ assert.equal(drift.ok,false);
+ assert.ok(drift.issues.some((i:R)=>i.code==='observed-drift'));
+});

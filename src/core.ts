@@ -67,7 +67,7 @@ function cleanString(value: unknown, max=240): string | undefined {
 }
 function cleanPath(path: string): boolean {
   if(path.length===0||path.length>400||path.includes("\\")
-     ||!/^[- ._@()+\p{L}\p{N}/]+$/u.test(path)||isSecretLike(path)) return false;
+     ||!/^[- ._@()+\[\]$\p{L}\p{N}/]+$/u.test(path)||isSecretLike(path)) return false;
   return !path.startsWith("/") && path.split("/").every(p=>p!==""&&p!=="."&&p!==".."&&!p.startsWith("."));
 }
 function safeVersion(constraint:unknown):constraint is string {return typeof constraint==='string' && constraint.length<=64 && /\d/.test(constraint) && /^[v0-9.xX*^~<>=!|,+ -]+$/.test(constraint) && !/\d{5,}/.test(constraint);}
@@ -123,7 +123,9 @@ async function observation(root:string) {
   let all=await listFiles(root,".",MAX_FILES);
   // Safe lister provides root-relative paths. Bound and do not echo arbitrary path names.
   if(!Array.isArray(all)||all.length>MAX_FILES) throw new Error("File inventory exceeds the supported bound");
-  const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)&&!isIgnoredPath(p)));
+  const candidates=all.filter(p=>typeof p==="string"&&!isIgnoredPath(p));
+  const files=sorted(candidates.filter(p=>cleanPath(p)));
+  const skippedByName=candidates.filter(p=>!cleanPath(p)&&Boolean(language(p))).length;
   const set=new Set(files);
   const sources=files.filter(p=>language(p));
   const modules:Module[]=sources.map(path=>({path,language:language(path)!,entry_point:isEntry(path),generated:true}));
@@ -269,6 +271,7 @@ async function observation(root:string) {
   }
   dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name)||String(a.constraint??"").localeCompare(String(b.constraint??""))):a.ecosystem.localeCompare(b.ecosystem));
   const metadata=await observeLocalMetadata(root,modules,goModule,files);
+  metadata.coverage.skipped+=skippedByName;
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
   const snapshot = {project, modules, dependencies, commands, metadata, manifests:sorted(manifests), nodeScriptNames:sorted(nodeScriptNames), manager:manager??null};
   // This is a metadata fingerprint, not a source-content or security hash.
