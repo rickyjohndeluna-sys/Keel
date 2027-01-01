@@ -161,6 +161,15 @@ released = 2026-12-31T10:00:00+01:00
  assert.equal(warnings,undefined);
 });
 
+test('pyproject.toml names in a description, keyword or comment are not dependencies, and Poetry tables still are',async()=>{
+ const text=await pythonDependencies('[project]\nname = "x"\nversion = "1"\ndescription = "Small helpers for Django projects"\nkeywords = ["flask"]\ndependencies = ["httpx"]\n# fastapi and pytest mentioned in a comment\n');
+ assert.deepEqual(text.found,['python httpx -']);
+ assert.deepEqual(text.frameworks,[]);
+ const poetry=await pythonDependencies('[project]\nname = "x"\ndescription = "Small helpers for Django projects"\n[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nflask = { version = "^3", extras = ["async"] }\n');
+ assert.deepEqual(poetry.found,['python fastapi -','python flask -']);
+ assert.deepEqual(poetry.frameworks,['FastAPI','Flask']);
+});
+
 test('pyproject.toml of another tool keeps its known names, and a malformed one warns and keeps what was read',async()=>{
  const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
  assert.deepEqual(spaces.found,['python httpx -']);

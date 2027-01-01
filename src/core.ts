@@ -223,15 +223,12 @@ async function observation(root:string) {
         const declared=pyprojectRequirements(toml);
         for(const {name,constraint} of declared.requirements)pushPython(name,constraint);
         if(!declared.complete)warnings.push(err("manifest-incomplete","pyproject.toml","Manifest could not be read to its end; Python dependency observations may be incomplete."));
-        // Other tools, such as Poetry, keep their dependencies in tables of their own: only known names are looked for there.
+        // Other tools, such as Poetry, keep their dependencies in tables of their own: only names declared
+        // as keys of those tables are used, never text from descriptions, keywords, comments or other strings.
         const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
-        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name));
-        for(const name of known){
-          // Match conservative dependency tokens, not arbitrary URL/value text.
-          if(new RegExp(`(?:^|[\\s,\\[\\"'])${name}(?:[\\s,\\]'\\"<=>~!;]|$)`,"im").test(toml)){
-            pushPython(name);
-          }
-        }
+        const poetry=new Set(declared.poetryNames.map(name=>name.toLowerCase()));
+        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name)&&poetry.has(name));
+        for(const name of known)pushPython(name);
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
       } catch (_) {diagnostics.push(err("manifest-unreadable","pyproject.toml","Manifest could not be inspected; Python planning is limited."));}
     }
