@@ -43,13 +43,13 @@
     }
   ],
   "source_coverage": {
-    "inspected": 2,
-    "skipped": 1,
+    "inspected": 3,
+    "skipped": 0,
     "kind": "bounded-lexical-local-reference-v1",
     "unknown": true
   },
   "observation": {
-    "fingerprint": "13b6b9fdd165e0397bae0b1eb2a40294577412404396966b8c36143f31f4606a",
+    "fingerprint": "07a65479775ec876151a775bfc87efe3d7e1ed7b131a35cbd1fce435397ee0e2",
     "manifests": [
       "package.json"
     ],
@@ -101,8 +101,8 @@
         }
       ],
       "source_coverage": {
-        "inspected": 2,
-        "skipped": 1,
+        "inspected": 3,
+        "skipped": 0,
         "kind": "bounded-lexical-local-reference-v1",
         "unknown": true
       }

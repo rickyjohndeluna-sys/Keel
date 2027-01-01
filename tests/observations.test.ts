@@ -37,6 +37,74 @@ test('resolves explicit JavaScript extensions to unique TypeScript sources',asyn
  assert.equal((await run(r,'verify')).ok,true);
 });
 
+async function project(files:Record<string,string>){
+ const r=await root();
+ for(const [path,text] of Object.entries(files)){await mkdir(join(r,path,'..'),{recursive:true});await writeFile(join(r,path),text);}
+ await run(r,'init');const graph=await run(r,'graph');
+ return {r,edges:graph.edges.map((e:any)=>e.from+' > '+e.to)};
+}
+const source='export const one = 1;';
+
+test('resolves the path aliases of the nearest tsconfig.json as TypeScript does',async()=>{
+ const {r,edges}=await project({
+  'tsconfig.json':`{
+   // "paths": {"@/*": ["./wrong/*"]},
+   "compilerOptions": { /* aliases */
+    "paths": {
+     "@/*": ["./src/*", "./generated/*",],
+     "@/deep/*": ["./deep/*"],
+     "~config": ["./config.ts"],
+     "#*.view": ["./src/*"],
+    },
+   },
+  }`,
+  'src/main.tsx':["import { Button } from '@/components/Button';","import '@/made';","import '@/deep/one';","import '~config';","import '@/twin';","import '#card.view';","export * from '@/lib';","const old = require('@/old');","import react from 'react';","import '@/missing';","import './local';"].join('\n'),
+  'src/components/Button.tsx':source,'src/lib/index.ts':source,'src/old.js':source,'src/card.ts':source,'src/local.ts':source,'src/deep/one.ts':source,
+  'deep/one.ts':source,'generated/made.ts':source,'generated/old.js':source,'src/twin.ts':source,'src/twin.js':source,'generated/twin.ts':source,'wrong/made.ts':source,'config.ts':source,'react.ts':source,
+  'packages/a/tsconfig.json':'{"extends":["some-package/tsconfig","../../base"],"compilerOptions":{"paths":{"@/*":["./*"]}}}',
+  'packages/a/src/main.ts':"import '@/src/part';\nimport '@/made';\nimport 'shared/tool';\nimport 'fs';",
+  'packages/a/src/part.ts':source,
+  'base.json':'{"compilerOptions":{"baseUrl":"packages"}}',
+  'packages/src/part.ts':source,'packages/shared/tool.ts':source,'packages/fs.ts':source,
+  'packages/b/tsconfig.json':'{"extends":"../../base.json"}',
+  'packages/b/main.ts':"import 'shared/tool';\nimport '@/made';",
+ });
+ assert.deepEqual(edges,[
+  'packages/a/src/main.ts > packages/shared/tool.ts','packages/a/src/main.ts > packages/src/part.ts',
+  'packages/b/main.ts > packages/shared/tool.ts',
+  'src/main.tsx > config.ts','src/main.tsx > deep/one.ts','src/main.tsx > generated/made.ts','src/main.tsx > src/card.ts',
+  'src/main.tsx > src/components/Button.tsx','src/main.tsx > src/lib/index.ts','src/main.tsx > src/local.ts','src/main.tsx > src/old.js',
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('explicit emitted-JavaScript aliases stop on an ambiguous TypeScript source',async()=>{
+ const {r,edges}=await project({
+  'tsconfig.json':'{"compilerOptions":{"paths":{"@/*":["./src/*","./generated/*"]}}}',
+  'main.ts':"import '@/twin.js';\nimport '@/unique.js';\nimport '@/fallback.js';\n",
+  'src/twin.ts':source,'src/twin.tsx':source,'generated/twin.js':source,
+  'src/unique.ts':source,'generated/unique.js':source,'generated/fallback.ts':source,
+ });
+ assert.deepEqual(edges,['main.ts > generated/fallback.ts','main.ts > src/unique.ts']);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('unsupported tsconfig.json settings and targets outside the project give no relationship and no error',async()=>{
+ const main="import '@/part';\nimport './near';";
+ const configs=[
+  '','{','[]','null','"text"','{"compilerOptions":null}','{"compilerOptions":{"paths":[]}}','{"compilerOptions":{"paths":{"@/*":"./*"}}}',
+  '{"compilerOptions":{"paths":{"@/*":[null,7,{},"./*"]}}}','{"compilerOptions":{"paths":{"@/*/*":["./*"]}}}','{"compilerOptions":{"paths":{"@/*":["./*/*"]}}}',
+  '{"compilerOptions":{"paths":{"@/*":["../../*","/*","https://example.invalid/*"]}}}','{"compilerOptions":{"paths":{"@/*":["${configDir}/src/*","./*"]}}}','{"compilerOptions":{"baseUrl":"/","paths":{"@/*":["c0/*"]}}}',
+  '{"compilerOptions":{"baseUrl":"../..","paths":{"@/*":["c0/*"]}}}','{"compilerOptions":{"baseUrl":7,"paths":{"@/*":["./*"]}}}',
+  '{"extends":"./tsconfig.json"}','{"extends":"../../outside.json"}','{"extends":"some-package"}','{"extends":7}','{"compilerOptions":{"paths":{"@/*":["./*"]}}}'+' '.repeat(140*1024),
+ ];
+ const files:Record<string,string>={'tsconfig.json':'{"compilerOptions":{"paths":{"@/*":["./c0/*"]}}}'};
+ configs.forEach((config,i)=>Object.assign(files,{[`c${i}/tsconfig.json`]:config,[`c${i}/main.ts`]:main,[`c${i}/near.ts`]:source,[`c${i}/part.ts`]:source}));
+ const {r,edges}=await project(files);
+ assert.deepEqual(edges,configs.map((_,i)=>`c${i}/main.ts > c${i}/near.ts`).sort());
+ const result=await run(r,'verify');assert.equal(result.ok,true);assert.deepEqual(result.issues,[]);
+});
+
 test('Python and Go simple local imports and literal environment names; no default values',async()=>{
  const r=await root();await mkdir(join(r,'local'));await mkdir(join(r,'goutil'));
  await writeFile(join(r,'main.py'),`from local.util import function\nimport os\nport=os.getenv('PORT', 'SYNTHETIC_DEFAULT')\nother=os.environ['HOME']\n# os.getenv('SYNTHETIC_COMMENT')\ntext='''\nos.getenv('SYNTHETIC_STRING')\n'''\n`);
@@ -49,6 +117,33 @@ test('Python and Go simple local imports and literal environment names; no defau
  assert.deepEqual(spec.env_observations.map((x:any)=>x.name),['GO_ENV','HOME','PORT']);
  assert.ok(arch.dependencies.some((d:any)=>d.name==='sample-package'&&d.constraint==='==1.2.3'));assert.ok(arch.dependencies.some((d:any)=>d.ecosystem==='go'&&d.constraint==='v1.2.3'));
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
+});
+
+test('Go package imports link to each direct non-test source in path order',async()=>{
+ const r=await root();
+ await writeFile(join(r,'go.mod'),'module example.invalid/project\n');
+ await writeFile(join(r,'main.go'),[
+  'package main','import (',
+  ' util "example.invalid/project/lib"',
+  ' _ "example.invalid/project/testonly"',
+  ' _ "example.invalid/other/external"',
+  ')','func main() { util.Run() }',
+ ].join('\n'));
+ await mkdir(join(r,'lib','nested'),{recursive:true});
+ await mkdir(join(r,'testonly'));
+ await mkdir(join(r,'external'));
+ await writeFile(join(r,'lib','run.go'),'package lib\nfunc Run() { help() }\n');
+ await writeFile(join(r,'lib','helper.go'),'package lib\nfunc help() {}\n');
+ await writeFile(join(r,'lib','run_test.go'),'package lib\n');
+ await writeFile(join(r,'lib','nested','nested.go'),'package nested\n');
+ await writeFile(join(r,'testonly','only_test.go'),'package testonly\n');
+ await writeFile(join(r,'external','other.go'),'package external\n');
+ await run(r,'init');
+ const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((edge:any)=>[edge.from,edge.to]),[
+  ['main.go','lib/helper.go'],['main.go','lib/run.go'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
 });
 
 test('source-reference or exact supported dependency constraint drift is detected, update retains authored environment requirements',async()=>{
@@ -64,10 +159,44 @@ test('ambiguous modules, unsupported syntax, oversized or outside/symlinked sour
  const r=await root(),outside=await root();await writeFile(join(r,'index.ts'),`import './same';\nimport './foreign';\nimport '../unsupported';\n`);
  await writeFile(join(r,'same.ts'),'export const x=1;');await writeFile(join(r,'same.js'),'export const x=1;');await writeFile(join(outside,'foreign.ts'),'const x = process.env.SYNTHETIC_FOREIGN;');
  try{await symlink(join(outside,'foreign.ts'),join(r,'foreign.ts'));}catch(e){if((e as NodeJS.ErrnoException).code==='EPERM'){t.skip('Host does not allow symlink creation; qualification incomplete');return;}throw e;}
- await writeFile(join(r,'unsupported.js'),'const x = `process.env.SYNTHETIC_TEMPLATE`;');await writeFile(join(r,'large.py'),'#'.repeat(140*1024)+'\nimport os\nos.getenv("SYNTHETIC_LARGE")');
+ await writeFile(join(r,'unsupported.js'),'const x = `process.env.SYNTHETIC_TEMPLATE;');await writeFile(join(r,'large.py'),'#'.repeat(140*1024)+'\nimport os\nos.getenv("SYNTHETIC_LARGE")');
  await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any,spec=await readData(r,'.keel/run.yaml') as any;
  assert.deepEqual(arch.relationships,[]); assert.deepEqual(spec.env_observations,[]);assert.ok(arch.source_coverage.skipped>=2);assert.equal(arch.source_coverage.unknown,true);
  assert.doesNotMatch(JSON.stringify(arch)+JSON.stringify(spec),/SYNTHETIC/);
+});
+
+test('reads JavaScript with divisions, regular expressions, templates and JSX, and skips a file it cannot read to the end',async()=>{
+ const r=await root();
+ const files:Record<string,string[]>={
+  'divide.js':["#!/usr/bin/env node","import './a';","let i = 8; const half = i++ / 2, rest = (i + 1) / half / files[0];","if (half) /'[/']`/.test(half);","const env = process.env.AFTER_REGEX;"],
+  'template.ts':["import './b';","const text = `","import './hidden';","process.env.SYNTHETIC_TEMPLATE ${process.env.IN_TEMPLATE + `}${{ a: 1 }.a / 2}`}","`;","const less = i < 2, list = <string[]>[];","export * from './c';"],
+  'view.tsx':["import './d';","const pick = <T,>(x: T) => x;","export const View = () => <a href=\"https://example.invalid/'\" title={`${process.env.IN_JSX}`}>","  Don't import './hidden'; {list.map((x) => <b key={x}>{x} `</b>)}<br/>","</a>;","const env = process.env.AFTER_JSX;"],
+  'broken.js':["import './hidden';","const text = `never closed ${process.env.SYNTHETIC_BROKEN}"],
+ };
+ for(const [name,lines] of Object.entries(files))await writeFile(join(r,name),lines.join('\n'));
+ for(const name of ['a','b','c','d','hidden'])await writeFile(join(r,name+'.ts'),'export const one=1;');
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any,spec=await readData(r,'.keel/run.yaml') as any;
+ assert.deepEqual(arch.relationships.map((e:any)=>[e.from,e.to]),[['divide.js','a.ts'],['template.ts','b.ts'],['template.ts','c.ts'],['view.tsx','d.ts']]);
+ assert.deepEqual(spec.env_observations.map((e:any)=>e.name).sort(),['AFTER_JSX','AFTER_REGEX','IN_JSX','IN_TEMPLATE']);
+ assert.equal(arch.source_coverage.inspected,8);assert.equal(arch.source_coverage.skipped,1);
+});
+
+test('route files with brackets or a dollar are recorded with their imports, and a name it cannot record is counted as skipped',async()=>{
+ const r=await root();
+ await writeFile(join(r,'package.json'),JSON.stringify({dependencies:{next:'15.0.0'}}));
+ for(const [path,text] of [
+  ['app/users/[id]/page.tsx',`import { load } from './load';\nexport default function Page(){ return load(); }\n`],
+  ['app/users/[id]/load.ts',`export const load = () => 1;\n`],
+  ['app/[...all]/route.ts',`export const GET = () => new Response(null);\n`],
+  ['app/routes/$slug.tsx',`export default function Slug(){ return null; }\n`],
+  ['app/percent%name.ts',`export const dropped = 1;\n`],
+ ]){await mkdir(join(r,path,'..'),{recursive:true});await writeFile(join(r,path),text);}
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any;
+ assert.deepEqual(arch.modules.map((m:any)=>m.path),['app/[...all]/route.ts','app/routes/$slug.tsx','app/users/[id]/load.ts','app/users/[id]/page.tsx']);
+ assert.deepEqual(arch.relationships,[{from:'app/users/[id]/page.tsx',to:'app/users/[id]/load.ts',kind:'local-import',generated:true}]);
+ assert.equal(arch.source_coverage.inspected,4);
+ assert.equal(arch.source_coverage.skipped,1);
+ assert.equal((await run(r,'verify')).ok,true);
 });
 
 test('legacy manifests lint and update in place with new optional fields',async()=>{
@@ -108,6 +237,47 @@ test('observes bounded multiline JavaScript and TypeScript import and export dec
  ]);
 });
 
+
+test('observes literal local CommonJS require calls without following dynamic or member calls',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.cjs'),[
+  'const first = require("./first");',
+  "const second = require('../'+name);",
+  "const third = require(name);",
+  "const concat = require('./concat' + suffix);",
+  "const template = require(`./template`);",
+  "const member = obj.require('./member');",
+  "const optional = obj?.require('./optional');",
+  "const multilineMember = obj.", " require('./member-multiline');",
+  "const other = require.resolve('./resolve');",
+  "const computed = obj['require']('./computed');",
+  "const constructed = new require('./constructed');",
+  "const extra = require('./extra', options);",
+  "const text = \"require('./string')\";",
+  "// require('./comment');",
+  "/* require('./comment'); */",
+  "const regex = /require\\('\\.\\/regex'\\)/;",
+  "const nested = wrap(require('./nested.cjs'));",
+  "const multiline = require /* comment */ (", " './multiline',", ");",
+  "module.exports = {...require('./spread')};",
+  "require('./first');",
+  "require('external');",
+  "require('./missing');",
+  "require('./ambiguous');",
+  "require('./secret');",
+  "require(" + "\n".repeat(61) + " './too-far');",
+ ].join('\n'));
+ await writeFile(join(r,'mixed.js'),"import './esm.js';\nconst cjs = require('./first');\nexport * from './reexport.js';\n");
+ for(const name of ['first','nested','multiline','spread','concat','template','member','optional','member-multiline','resolve','computed','constructed','extra','string','comment','regex','ambiguous','secret','external','too-far'])await writeFile(join(r,name+'.cjs'),'module.exports = 1;');
+ for(const name of ['esm','reexport','ambiguous'])await writeFile(join(r,name+'.js'),'export const one=1;');
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.cjs','first.cjs'],['main.cjs','multiline.cjs'],['main.cjs','nested.cjs'],['main.cjs','spread.cjs'],
+  ['mixed.js','esm.js'],['mixed.js','first.cjs'],['mixed.js','reexport.js'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 test('multiline observation does not cross unrelated statements or the token bound',async()=>{
  const r=await root();
  const names=Array.from({length:31},(_,i)=>'name'+i).join(',\n');
@@ -121,6 +291,44 @@ test('multiline observation does not cross unrelated statements or the token bou
  for(const name of ['unrelated','dynamic','oversized','control'])await writeFile(join(r,name+'.ts'),'export const one=1;');
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.ts']);
+});
+
+test('Python from imports keep the parent and link only matching submodules',async()=>{
+ const r=await root();await mkdir(join(r,'src','pkg','sub'),{recursive:true});
+ for(const file of ['__init__','a','b','alias','api','sub/__init__','sub/item','sub/local','sub/renamed'])
+  await writeFile(join(r,'src','pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'missing.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import a, b as alias, missing, sub',
+  'from pkg.api import symbol',
+ ].join('\n'));
+ await writeFile(join(r,'src','pkg','sub','main.py'),[
+  'from . import local as renamed, main',
+  'from .. import a, missing',
+  'from ..sub import (item,)',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>[e.from,e.to]),[
+  ['main.py','src/pkg/__init__.py'],['main.py','src/pkg/a.py'],
+  ['main.py','src/pkg/api.py'],['main.py','src/pkg/b.py'],['main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/a.py'],['src/pkg/sub/main.py','src/pkg/sub/__init__.py'],
+  ['src/pkg/sub/main.py','src/pkg/sub/item.py'],['src/pkg/sub/main.py','src/pkg/sub/local.py'],
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('Python from imports respect the token bound and skip ambiguous and incomplete names',async()=>{
+ const r=await root();await mkdir(join(r,'pkg','both'),{recursive:true});
+ for(const file of ['both','both/__init__','mod12','mod13','mod14','other','unfinished'])
+  await writeFile(join(r,'pkg',file+'.py'),'pass\n');
+ await writeFile(join(r,'main.py'),[
+  'from pkg import '+Array.from({length:20},(_,i)=>'mod'+i).join(', '),
+  'from pkg import both; from pkg import other',
+  'from pkg import unfinished as',
+  'from pkg import *',
+ ].join('\n'));
+ await run(r,'init');const graph=await run(r,'graph');
+ assert.deepEqual(graph.edges.map((e:any)=>e.to),['pkg/mod12.py']);
 });
 
 test('observes every bounded Python import-list module and skips alias names',async()=>{

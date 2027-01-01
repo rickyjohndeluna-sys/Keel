@@ -51,6 +51,27 @@ const HELP_BY_COMMAND:Record<string,string>={
  diff:'keel diff — metadata differences, not Git history',
  run:'keel run — show a reviewable command plan; no execution',test:'keel test — show a reviewable test plan; no execution',build:'keel build — show a reviewable build plan; no execution',deploy:'keel deploy — show a reviewable deployment plan; no execution'
 };
+// Bound typo matching and only ever return a trusted command name.
+function commandSuggestion(input:string):string|undefined {
+  if(input.length<2||input.length>32||/[^a-z-]/.test(input)||input.startsWith('-'))return undefined;
+  let best:string|undefined;
+  let bestDistance=input.length<5?2:3;
+  for(const command of ['help',...Object.keys(HELP_BY_COMMAND)]){
+    if(command==='watch'||command==='guard')continue;
+    let row=Array.from({length:command.length+1},(_,i)=>i);
+    for(let i=0;i<input.length;i++){
+      const next=[i+1];
+      for(let j=0;j<command.length;j++){
+        next.push(Math.min(row[j+1]+1,next[j]+1,row[j]+(input[i]===command[j]?0:1)));
+      }
+      row=next;
+    }
+    const distance=row[command.length];
+    if(distance<bestDistance){bestDistance=distance;best=command;}
+    else if(distance===bestDistance){best=undefined;}
+  }
+  return best;
+}
 export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
  let explicitRoot:string|undefined;let json=false,quiet=false,verbose=false;const args:string[]=[];
  for(let i=0;i<argv.length;i++){const x=argv[i];if(x==='--root'){if(explicitRoot!==undefined||!argv[i+1]||argv[i+1].startsWith('--')){console.error('Specify one explicit --root directory.');return 2;}explicitRoot=argv[++i];}else if(x==='--json')json=true;else if(x==='--quiet')quiet=true;else if(x==='--verbose')verbose=true;else args.push(x);}
@@ -64,7 +85,11 @@ export async function main(argv:string[],cwd=process.cwd()):Promise<number>{
   else if(records.has(cmd))result=await memoryCommand(root,args);
   else if(relationships.has(cmd))result=await workspaceCommand(root,args);
   else if(['state','progress','decision'].includes(cmd))result=await journalCommand(root,args);
-  else{console.error('Unknown or unavailable command. Use --help.');return 2;}
+  else{
+   const suggestion=commandSuggestion(cmd);
+   console.error(suggestion?'Unknown or unavailable command. Did you mean "'+suggestion+'"? Use --help.':'Unknown or unavailable command. Use --help.');
+   return 2;
+  }
   const failed=!!result&&typeof result==='object'&&'ok'in result&&result.ok===false;
   if(!quiet||failed||json)console.log(typeof result==='string'&&!json?result:JSON.stringify(result,null,verbose||!json?2:0));
   return failed?1:0;

@@ -1,0 +1,506 @@
+[
+  {
+    "title": "Say what keel doctor really checks",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "documentation",
+      "no code",
+      "typescript",
+      "cli"
+    ],
+    "body": "The quick start says that `keel doctor` checks the records against the project. In fact it checks if known tools such as `node` or `git` are installed. `keel verify` is the command that compares records.\n\n**Where to look**\n\n- `README.md`\n\n**Done when**\n\n- [ ] The README explains both commands correctly\n- [ ] `keel verify` is in the quick start\n- [ ] The text fits the help of the program\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Say what has changed when verify fails",
+    "labels": [
+      "help wanted",
+      "bug",
+      "verification",
+      "error-messages",
+      "typescript",
+      "cli"
+    ],
+    "body": "After adding one file, `keel verify` says: `Observed source paths, local references or manifest metadata changed; review and update.` It does not name the file.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Added and removed modules and packages are listed\n- [ ] The list is limited, with the number of the rest\n- [ ] The JSON output keeps its fields\n- [ ] Tests cover a new file and a new package\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Notice mistakes in records while typing",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "vscode",
+      "json",
+      "typescript",
+      "cli"
+    ],
+    "body": "There are schemas for the records, but no editor uses them. A wrong field is found only by `keel lint`.\n\n**Where to look**\n\n- `integrations/vscode/extension.cjs`\n- `schemas`\n- `docs/INTEGRATIONS.md`\n\n**Done when**\n\n- [ ] VS Code underlines unknown and missing fields in `.keel` files\n- [ ] The steps for JetBrains editors are described\n- [ ] Records with comments or simple YAML do not give false errors\n- [ ] The descriptions of the fields appear on hover\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Add the commands for uv, tox and nox",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "python",
+      "cli",
+      "typescript"
+    ],
+    "body": "Python projects often run their tests with `tox` or `nox`. Keel suggests `python -m pytest`, or nothing.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] `tox.ini`, `noxfile.py` and the sections in `pyproject.toml` are recognized\n- [ ] The source of the suggestion is shown\n- [ ] Commands are only suggested and never run\n- [ ] Tests cover each file\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Limit the size of the context for an agent",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "ai",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "`keel context` can be long for a large project. An AI tool has limited space, and every word costs money.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] A greatest size can be given\n- [ ] The most important parts come first\n- [ ] It says what was left out\n- [ ] Tests cover a small limit\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Add keel verify to the Docker examples",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "documentation",
+      "docker",
+      "no code",
+      "typescript"
+    ],
+    "body": "The Docker section shows `init` and `doctor`. In a container, `doctor` looks for tools inside the container and not on your computer, so its answer is confusing.\n\n**Where to look**\n\n- `README.md`\n\n**Done when**\n\n- [ ] The example uses `verify`\n- [ ] One sentence explains why `doctor` is not useful there\n- [ ] The commands were tried on Linux and Windows\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Print a short summary after init",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "cli",
+      "ux",
+      "typescript"
+    ],
+    "body": "`keel init` prints JSON with a list of files. A person wants to read what was found and what to do next.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] In a terminal, languages, frameworks and the number of files are shown\n- [ ] The next two commands are named\n- [ ] `--json` gives the result of today\n- [ ] Tests cover both forms\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Accept comments in YAML records",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "yaml",
+      "ux",
+      "typescript",
+      "cli"
+    ],
+    "body": "Records are written as JSON inside `.yaml` files. When Keel updates a file, comments of the author disappear.\n\n**Where to look**\n\n- `src/yaml.ts`\n- `docs/FORMAT.md`\n- `tests/yaml.test.ts`\n\n**Done when**\n\n- [ ] It is tested and written down which comments survive which command\n- [ ] `keel update` keeps comments, or warns before it removes them\n- [ ] Unsupported YAML still gives a clear message with the line\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Detect C# and .NET projects",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "languages",
+      "csharp",
+      "typescript",
+      "cli"
+    ],
+    "body": "A folder with `.csproj` files gives an empty result: no language, no packages and no commands.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/observations.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] C# files are listed as modules\n- [ ] Packages from `PackageReference` are recorded\n- [ ] Restore, build, test and run are suggested\n- [ ] Tests use a small project\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Add an MCP server with read access",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "mcp",
+      "ai",
+      "typescript",
+      "cli"
+    ],
+    "body": "AI tools could ask Keel for the commands or the owner of a file without reading all records. There is a separate project for Gemini, but nothing for other tools.\n\n**Where to look**\n\n- `src/core.ts`\n- `docs/INTEGRATIONS.md`\n- `package.json`\n\n**Done when**\n\n- [ ] A small server offers a few functions that only read\n- [ ] It works only inside the folder the user chose\n- [ ] No command of the project is run\n- [ ] The guide shows how to connect one client\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Show the environment variables of a project",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "cli",
+      "configuration",
+      "typescript"
+    ],
+    "body": "Keel finds the names of environment variables in the code and saves them in `run.yaml`. There is no command that shows them, although this is one of the first questions of a new developer.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] One command lists the names and the files that use them\n- [ ] Values are never read or shown\n- [ ] `--json` works\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Try init without writing files",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "People want to see what Keel would write before they allow it to create a folder in their project.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] An option shows the result of `init` and writes nothing\n- [ ] It also works when `.keel` already exists\n- [ ] The help explains it\n- [ ] A test checks that no file was created\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Add templates for more kinds of projects",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "templates",
+      "examples",
+      "typescript",
+      "cli"
+    ],
+    "body": "There are ten templates, from a web app to a data project. A browser extension, a VS Code extension, a game and a GitHub Action are missing.\n\n**Where to look**\n\n- `templates/catalog.json`\n- `src/templates.ts`\n- `tests/templates.test.ts`\n\n**Done when**\n\n- [ ] At least two new templates are complete and small\n- [ ] They hold no outdated versions of packages\n- [ ] A test creates each one and runs `verify`\n- [ ] The list of templates describes them in one sentence\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Detect Swift and Dart projects",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "languages",
+      "mobile",
+      "typescript",
+      "cli"
+    ],
+    "body": "Apps for phones use `Package.swift` and `pubspec.yaml`. Keel does not know these files.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Both languages are recognized, with their modules\n- [ ] Packages from `pubspec.yaml` are recorded\n- [ ] The usual commands are suggested\n- [ ] Tests cover both\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Check the records in a pull request",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "github-actions",
+      "ci",
+      "typescript",
+      "cli"
+    ],
+    "body": "The example for CI shows JSON in a long log. A reviewer needs one sentence: the records are up to date, or run `keel update`.\n\n**Where to look**\n\n- `integrations/ci/verify-example.yml`\n- `docs/INTEGRATIONS.md`\n\n**Done when**\n\n- [ ] The example writes a short summary to the page of the run\n- [ ] It names the changed parts\n- [ ] The permissions stay as small as possible\n- [ ] The example was run on a real pull request\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Compare environment names with .env.example",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "configuration",
+      "verification",
+      "typescript",
+      "cli"
+    ],
+    "body": "A variable that the code uses, but `.env.example` does not name, costs every new developer an hour.\n\n**Where to look**\n\n- `src/observations.ts`\n- `src/core.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] Names that are missing in the example file are reported\n- [ ] Names that nobody uses can be shown as a hint\n- [ ] Only names are read from the file, never a value\n- [ ] `.env` itself is never opened\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Update a project after a new Keel version",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "cli",
+      "compatibility",
+      "typescript",
+      "codebase"
+    ],
+    "body": "A later version of Keel may record more. The records then look changed, although nobody touched the project.\n\n**Where to look**\n\n- `src/core.ts`\n- `docs/FORMAT.md`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Records name the version of Keel that wrote them\n- [ ] `verify` tells the difference between a changed project and a newer Keel\n- [ ] Old records are still accepted\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Create a template from your own project",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "templates",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "A company starts each service with the same files. Keel can use only its own templates.\n\n**Where to look**\n\n- `src/templates.ts`\n- `src/cli.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] A folder on the computer can be used as a template\n- [ ] Files with secrets and links to other places are refused\n- [ ] Nothing is downloaded and no script is run\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Detect C and C++ projects",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "languages",
+      "cpp",
+      "typescript",
+      "cli"
+    ],
+    "body": "A project with `CMakeLists.txt` is shown without a language.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] C and C++ files are listed as modules\n- [ ] Build and test commands for CMake are suggested\n- [ ] Header files are handled as described in the pull request\n- [ ] Tests use a small project\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Check the records before a commit",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "documentation",
+      "git",
+      "ci",
+      "typescript"
+    ],
+    "body": "`keel guard` says that no Git hook is installed. Many teams would like to install one by themselves.\n\n**Where to look**\n\n- `integrations/ci/verify-local.sh`\n- `docs/INTEGRATIONS.md`\n\n**Done when**\n\n- [ ] The guide shows a hook for Git and one for the pre-commit tool\n- [ ] It explains how to skip it once\n- [ ] It also works on Windows\n- [ ] Both were tried\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Find environment names in more languages",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "languages",
+      "configuration",
+      "typescript",
+      "cli"
+    ],
+    "body": "JavaScript code for Vite, Deno and Bun uses `import.meta.env.NAME`, `Deno.env.get(\"NAME\")` and `Bun.env.NAME`. Only `process.env` is found.\n\n**Where to look**\n\n- `src/observations.ts`\n- `tests/observations.test.ts`\n\n**Done when**\n\n- [ ] These forms are found\n- [ ] Built-in names such as `import.meta.env.MODE` are left out\n- [ ] Tests cover each form\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Read decisions written in Markdown",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "documentation",
+      "architecture",
+      "typescript",
+      "cli"
+    ],
+    "body": "Many teams already have decision records as Markdown files in `docs/adr`. Keel accepts only its own YAML files.\n\n**Where to look**\n\n- `src/journal.ts`\n- `src/core.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] Existing Markdown records can be listed and shown\n- [ ] Title, status and date are read if they are there\n- [ ] The files are never changed\n- [ ] Tests cover two common forms\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Explain each record with an example",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "documentation",
+      "no code",
+      "typescript",
+      "cli"
+    ],
+    "body": "The format is described with fields and limits. A new user asks: what should I write into `conventions.yaml` or `gotchas.yaml`?\n\n**Where to look**\n\n- `docs/FORMAT.md`\n- `examples/python-cli`\n\n**Done when**\n\n- [ ] Each record has a good and a bad example\n- [ ] The examples come from a real kind of project\n- [ ] It says how often each one should be updated\n- [ ] All examples pass `keel lint`\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Link imports between workspace packages",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "monorepo",
+      "architecture",
+      "typescript",
+      "cli"
+    ],
+    "body": "In a monorepo, `import { x } from \"@app/core\"` points to a folder of the same project. Keel treats it like a package from the internet.\n\n**Where to look**\n\n- `src/observations.ts`\n- `src/core.ts`\n- `tests/observations.test.ts`\n\n**Done when**\n\n- [ ] Names of local packages are resolved to their files\n- [ ] Nothing is read outside the project\n- [ ] A name that fits two packages is left out\n- [ ] Tests cover npm and pnpm workspaces\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Find rules in all workspace members at once",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "monorepo",
+      "policy",
+      "typescript",
+      "cli"
+    ],
+    "body": "`keel policy check` looks at one project. In a workspace, you have to go through each member.\n\n**Where to look**\n\n- `src/workspace.ts`\n- `tests/workspace.test.ts`\n\n**Done when**\n\n- [ ] One command checks the policies of all members\n- [ ] The result names the member and the rule\n- [ ] A member without rules is shown as unknown\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Read tasks from a Makefile",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "cli",
+      "automation",
+      "typescript",
+      "codebase"
+    ],
+    "body": "Many projects have a `Makefile` with `make test` and `make build`. Keel ignores it and suggests general commands or none.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] Targets with the names install, run, test, build and deploy are suggested\n- [ ] Nothing is run, and variables are not expanded\n- [ ] `package.json` keeps its place, or the order is explained\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Set the status of a decision",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "architecture",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "A decision can be replaced by a newer one. In Keel, all decisions look equally valid.\n\n**Where to look**\n\n- `src/journal.ts`\n- `schemas`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] A decision can be proposed, accepted or replaced\n- [ ] A replaced one names the new one\n- [ ] Old records without a status still work\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Compare Keel with README files and wikis",
+    "labels": [
+      "help wanted",
+      "documentation",
+      "no code",
+      "typescript",
+      "cli",
+      "codebase"
+    ],
+    "body": "The first question of many developers is: why not simply write a README? The project page does not answer it.\n\n**Where to look**\n\n- `README.md`\n\n**Done when**\n\n- [ ] A short text or table compares both, and names tools with a similar goal\n- [ ] It says when Keel is not worth it\n- [ ] It shows one real problem that `verify` found\n- [ ] All facts have a link\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Show circular imports",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "architecture",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "Two files that import each other are a common reason for strange errors. `keel graph` has all the data, but does not point them out.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Circles are listed, each one once\n- [ ] Large projects do not take long\n- [ ] It is a hint and not a failure\n- [ ] Tests cover a circle of two and of three files\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Forbid imports between parts of a project",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "policy",
+      "architecture",
+      "typescript",
+      "cli"
+    ],
+    "body": "A typical rule is: the user interface must not import the database directly. Policies know forbidden files, but not forbidden imports.\n\n**Where to look**\n\n- `src/workspace.ts`\n- `src/core.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] A rule can name a source and a target folder\n- [ ] Each import that breaks it is listed\n- [ ] Imports that Keel cannot see are mentioned in the result\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Read tasks from a justfile and Taskfile",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "cli",
+      "automation",
+      "typescript"
+    ],
+    "body": "`just` and `task` are popular replacements for `make`. Projects that use them get no command plans.\n\n**Where to look**\n\n- `src/core.ts`\n- `tests/core.test.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] Simple recipes with the usual names are found\n- [ ] Files with features that Keel does not understand are left alone\n- [ ] Nothing is run\n- [ ] Tests cover both\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Show open tasks as a table",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "cli",
+      "ux",
+      "typescript"
+    ],
+    "body": "`keel progress list` prints JSON. In the terminal, a small table would be much easier to read.\n\n**Where to look**\n\n- `src/journal.ts`\n- `src/cli.ts`\n\n**Done when**\n\n- [ ] Tasks are grouped by status\n- [ ] Long titles do not break the table\n- [ ] `--json` gives the result of today\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Test Keel on large projects",
+    "labels": [
+      "help wanted",
+      "testing",
+      "performance",
+      "typescript",
+      "cli",
+      "codebase"
+    ],
+    "body": "Keel stops at 2,000 files. Nobody has written down how long `init` and `verify` take near this limit.\n\n**Where to look**\n\n- `tests/core.test.ts`\n- `src/core.ts`\n- `docs/STATUS.md`\n\n**Done when**\n\n- [ ] A script creates projects with 100, 1,000 and 2,000 files\n- [ ] Time and memory are in the documentation\n- [ ] The message above the limit says what the user can do\n- [ ] The slowest part is named or improved\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Find files that nobody imports",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "architecture",
+      "cli",
+      "typescript"
+    ],
+    "body": "Old files stay in a project because nobody knows if they are still used.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Files without an import and without a role as entry point are listed\n- [ ] Tests and settings files are left out\n- [ ] The text says that some uses cannot be seen\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Show modules without an owner",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "ownership",
+      "cli",
+      "typescript"
+    ],
+    "body": "The rule for ownership says `7 declared module(s) lack exact path ownership`, but not which ones.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/workspace.ts`\n- `tests/workspace.test.ts`\n\n**Done when**\n\n- [ ] The first modules are named, with the number of the rest\n- [ ] The JSON output has the complete list within its limits\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Notice Docker and Compose files",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "docker",
+      "configuration",
+      "typescript",
+      "cli"
+    ],
+    "body": "The field `services` in `run.yaml` is always empty after `init`, also if the project has a `compose.yaml` with a database.\n\n**Where to look**\n\n- `src/core.ts`\n- `docs/FORMAT.md`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] Names of services and their ports are recorded\n- [ ] Values of environment variables are never recorded\n- [ ] Unsupported YAML leads to a note and not to an error\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Write the changes of a release from tasks",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "documentation",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "Finished tasks are a good start for release notes. Today they have to be copied by hand.\n\n**Where to look**\n\n- `src/journal.ts`\n- `src/cli.ts`\n- `tests/memory.test.ts`\n\n**Done when**\n\n- [ ] Finished tasks can be printed as a Markdown list\n- [ ] A task can be left out\n- [ ] Nothing is written without a command that says so\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Leave folders out of the inventory",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "configuration",
+      "cli",
+      "typescript",
+      "codebase"
+    ],
+    "body": "Some projects have thousands of files with test data. They fill the limit, and the real code is then refused.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/safeio.ts`\n- `docs/FORMAT.md`\n\n**Done when**\n\n- [ ] The settings can name folders that are left out\n- [ ] The result says how many were left out\n- [ ] Paths outside the project are refused\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Show what depends on a file",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "architecture",
+      "cli",
+      "typescript"
+    ],
+    "body": "Before changing a file, you want to know who uses it. `keel graph` prints everything at once.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] One command shows the files that import a given file\n- [ ] An option follows the imports over several steps\n- [ ] An unknown file gets a clear message\n- [ ] Tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Read all records in the VS Code view",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "vscode",
+      "ux",
+      "typescript",
+      "cli"
+    ],
+    "body": "The view shows how many modules and tasks there are. It does not show the conventions, traps or decisions, which are the most useful parts for a reader.\n\n**Where to look**\n\n- `integrations/vscode/extension.cjs`\n- `integrations/vscode/inspector.cjs`\n\n**Done when**\n\n- [ ] A tree or page shows these records\n- [ ] Text that looks like a secret stays hidden\n- [ ] Commands are never run\n- [ ] The editor tests cover it\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Read the needed versions of Node.js, Python and Go",
+    "labels": [
+      "help wanted",
+      "good first issue",
+      "enhancement",
+      "configuration",
+      "typescript",
+      "cli"
+    ],
+    "body": "`engines.node`, `requires-python`, `.nvmrc` and the line `go 1.23` say which version a project needs. Keel does not record any of them.\n\n**Where to look**\n\n- `src/core.ts`\n- `docs/FORMAT.md`\n- `tests/core.test.ts`\n\n**Done when**\n\n- [ ] The versions and their source are recorded\n- [ ] Only text that looks like a version is accepted\n- [ ] Old records can still be read\n- [ ] Tests cover each source\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  },
+  {
+    "title": "Write AGENTS.md for other tools",
+    "labels": [
+      "help wanted",
+      "enhancement",
+      "ai",
+      "documentation",
+      "typescript",
+      "cli"
+    ],
+    "body": "Many coding agents read `AGENTS.md` in the main folder of a project. Keel writes its file to `.keel/`, where they do not look.\n\n**Where to look**\n\n- `src/core.ts`\n- `src/cli.ts`\n- `docs/INTEGRATIONS.md`\n\n**Done when**\n\n- [ ] One command shows a short text for the main folder\n- [ ] An existing file is never replaced without a question\n- [ ] The text holds commands, conventions and known traps\n- [ ] It says which parts are not checked\n\nWant to work on this? Comment `/take` and the bot assigns it to you."
+  }
+]

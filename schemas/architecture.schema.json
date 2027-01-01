@@ -203,6 +203,7 @@
               }
             },
             "relationships": {
+              "description": "Observed file-to-file edges. A local Go package import can target multiple non-test files in the same directory.",
               "type": "array",
               "items": {
                 "type": "object",
@@ -272,6 +273,7 @@
       ]
     },
     "relationships": {
+      "description": "Observed file-to-file edges. A local Go package import can target multiple non-test files in the same directory.",
       "type": "array",
       "items": {
         "type": "object",

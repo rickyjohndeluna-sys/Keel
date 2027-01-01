@@ -47,6 +47,10 @@ test('Draft 2020-12 standards validator accepts generated/examples and rejects i
   await mkdir(join(fixtureRoot,'src'));
   await writeFile(join(fixtureRoot,'src','index.js'),"import { value } from './helper.js';\nexport const port = process.env.APP_PORT;\nexport { value };\n");
   await writeFile(join(fixtureRoot,'src','helper.js'),'export const value = 1;\n');
+  await writeFile(join(fixtureRoot,'go.mod'),'module example.invalid/project\n');
+  await writeFile(join(fixtureRoot,'main.go'),'package main\nimport _ "example.invalid/project/lib"\nfunc main() {}\n');
+  await mkdir(join(fixtureRoot,'lib'));
+  for(const name of ['a.go','b.go','a_test.go'])await writeFile(join(fixtureRoot,'lib',name),'package lib\n');
   await writeFile(join(fixtureRoot,'package.json'),JSON.stringify({name:'synthetic-sample',scripts:{test:'node --test'},type:'module',dependencies:{example:'^1.2.3'}}));
   assert.equal((await coreCommand(fixtureRoot,['init']) as Dict).ok,true);
   const sampleRoot=join(repo,'examples','python-cli','.keel');
@@ -60,7 +64,8 @@ test('Draft 2020-12 standards validator accepts generated/examples and rejects i
   }
   const arch=await load(join(fixtureRoot,'.keel','architecture.yaml'));
   const run=await load(join(fixtureRoot,'.keel','run.yaml'));
-  assert.ok(Array.isArray(arch.relationships)&&arch.relationships.length>0);
+  assert.ok(Array.isArray(arch.relationships));
+  assert.deepEqual(arch.relationships.filter(edge=>edge.from==='main.go').map(edge=>edge.to),['lib/a.go','lib/b.go']);
   assert.ok(Array.isArray(run.env_observations)&&run.env_observations.length>0);
   const t=await load(join(repo,'templates','catalog.json'));
   for(const value of t.playbooks as unknown[])valid.push({name:'playbook',value});

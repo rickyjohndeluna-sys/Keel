@@ -8,13 +8,13 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 | Feature IDs | Current scope | Qualification |
 |---|---|---|
-| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection |
-| F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager takes priority, conflicts reported and unsupported declarations omit Node plans; no command execution |
-| F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports and comma-separated Python imports with aliases; no external service inference, values, or semantic parser |
+| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection. From `pyproject.toml` the names and versions in `project.dependencies`, `project.optional-dependencies` and `dependency-groups` are read, a URL is never recorded and a path is left out; elsewhere in that file, such as in Poetry tables, only six known names are found |
+| F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager takes priority, conflicts reported and unsupported declarations omit Node plans; Yarn locks use a frozen install flag from the declared major or lockfile format, with a compatibility flag when unknown; no command execution |
+| F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, bare literal CommonJS require calls, [path aliases from `tsconfig.json`](FORMAT.md#local-typescript-path-aliases), [Python import lists and relative submodules](FORMAT.md#local-python-imports) with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports), in JS/TS files with divisions, regular expressions, templates and JSX; no external service inference, values, or semantic parser |
 | F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
 | F013 | Decisions inferred from PR/commit history | Not implemented |
 | F014–F025 | Plain local notes/spec directories, state, progress, links, config | Tested; explicit state/task and decision records now editable |
-| F026–F030 | Paths, schemas, declared metadata drift, JSON result | Tested; no proof commands runnable or owner identities valid |
+| F026–F030 | Paths, schemas, declared metadata drift, JSON result | `verify` lists up to three names per group of added or removed modules or packages and counts the rest. Regression tests added, coordinator run pending. |
 | F031–F035 | Reviewable local run/test/build/deploy plans | Deliberately non-executing; no environment injection |
 | F036–F039 | Deterministic factual query and source attribution | Tested for supported questions; no general LLM |
 | F040–F044 | Conservative update with generated markers and conflict preservation | Tested; no destructive merge |
@@ -41,7 +41,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 | F128–F135 | Local read-only CI script and inactive reviewed workflow sample | Local verify passes; no hosted Action/App/badge publication |
 | F136 | Plain Markdown reference guidance | Generated and tested |
 | F137–F139 | Automatic agent loading, MCP/HTTP | Not implemented or verified |
-| F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested; not every interactive/usage shape meets original requirements |
+| F140–F144 | Command help, JSON, quiet/verbose, explicit template confirmation, statuses | CLI smoke-tested, including bounded suggestions for close command typos; not every interactive/usage shape meets original requirements |
 | F145–F149 | Native portability and direct use | Six native hosts verified for source Node 24 and portable Node 24/22/20; registry and editor installations remain unqualified |
 | F150 | Template guidance | Recommends reviewed starters only when the operator requests them; no coercion or forced agent behavior |
 
@@ -49,6 +49,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 - Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
 - Node import observation resolves explicit `.js`, `.mjs` and `.cjs` paths to a unique compatible TypeScript source when the exact file is absent; ambiguous matches are omitted.
+- Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.
 - Built-in catalog has ten starters and thirteen review-only playbooks. Catalog browsing and copying exact bundled entries work offline.

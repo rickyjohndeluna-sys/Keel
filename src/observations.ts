@@ -2,6 +2,7 @@
 import { lstat } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { readText, safePath } from './safeio.ts';
+import { tsconfigAliases } from './tsconfig.ts';
 
 type Language = 'Python'|'TypeScript'|'JavaScript'|'Go';
 export type LocalModule = {path:string; language:string};
@@ -17,20 +18,77 @@ function nameOK(value:string):boolean {
 function sensitivePath(path:string):boolean {
   return path.split('/').some(p=>p.startsWith('.') || /(?:^|[._-])(?:credentials?|secrets?|passwords?|priv(?:ate)?[_-]?keys?|tokens?|api[_-]?keys?)(?:[._-]|$)/i.test(p));
 }
-/** Small conservative tokenizer for common statements. Unsupported JS templates/regex cause the whole file to be skipped. */
-function tokenize(text:string,language:Language):Token[]|null {
+const beforeValue=new Set(['await','case','default','delete','do','else','extends','in','instanceof','new','of','return','throw','typeof','void','yield']);
+/**
+ * Small conservative tokenizer for common statements. A file that it cannot read to the end is skipped as a whole.
+ * In JavaScript, what comes before a slash or "<" tells a division or comparison from a regex or JSX, so `ended` notes
+ * whether a value has just ended. `open` holds the brackets, templates, JSX tags and JSX children around the position.
+ */
+function tokenize(text:string,language:Language,jsx=false):Token[]|null {
   const python=language==='Python',go=language==='Go',js=!python&&!go;
   const tokens:Token[]=[];
-  const add=(kind:Token['kind'],value:string)=>{tokens.push({kind,value});};
-  for(let i=0;i<text.length;){
-    if(tokens.length>=SOURCE_BOUNDS.tokensPerFile)return null;
-    const c=text[i],n=text[i+1];
+  const open:{kind:'('|'['|'{'|'`'|'tag'|'children';value:boolean}[]=[];
+  let ended=false,last:Token|undefined;
+  const add=(kind:Token['kind'],value:string)=>{
+    const t={kind,value};tokens.push(t);if(kind==='newline')return;
+    ended=kind==='word'?!beforeValue.has(value)||tokenIs(last,'.'):kind!=='symbol'||/[\p{L}\p{N}.]/u.test(value);
+    last=t;
+  };
+  // Read template text up to its end, or to a "${" whose code is read like any other.
+  const template=(from:number)=>{
+    for(let j=from;j<text.length;j++){
+      if(text[j]==='\\')j++;
+      else if(text[j]==='`'){add('opaque','');return j+1;}
+      else if(text[j]==='$'&&text[j+1]==='{'){add('opaque','');ended=false;open.push({kind:'`',value:true});return j+2;}
+    }
+    return -1;
+  };
+  for(let i=js&&text.startsWith('#!')?text.search(/[\r\n]|$/):0;i<text.length;){
+    if(i<0||tokens.length>=SOURCE_BOUNDS.tokensPerFile)return null;
+    const c=text[i],n=text[i+1],inside=open.at(-1)?.kind;
+    if(inside==='children'){
+      if(c==='<'&&n==='/'){const end=text.indexOf('>',i);if(end<0)return null;open.pop();add('opaque','');i=end+1;continue;}
+      if(c==='<')open.push({kind:'tag',value:true});
+      if(c==='{'){open.push({kind:'{',value:true});ended=false;}
+      i++;continue;
+    }
     if(c==='\r'||c==='\n'){if(c==='\r'&&n==='\n')i++;add('newline','\n');i++;continue;}
     if(/\s/.test(c)){i++;continue;}
     if((python&&c==='#')||(!python&&c==='/'&&n==='/')){while(i<text.length&&!/[\r\n]/.test(text[i]))i++;continue;}
     if(!python&&c==='/'&&n==='*'){const end=text.indexOf('*/',i+2);if(end<0)return null;if(/[\r\n]/.test(text.slice(i,end+2)))add('newline','\n');i=end+2;continue;}
-    // Regex, division, interpolated templates and JSX can be lexically ambiguous: do not guess.
-    if(js&&(c==='/'||c==='`'||c==='<'))return null;
+    if(inside==='tag'){
+      if(c==='<')return null;
+      if(c==='"'||c==="'"){const end=text.indexOf(c,i+1);if(end<0)return null;i=end+1;continue;}
+      if(c==='{'){open.push({kind:'{',value:true});ended=false;}
+      if(c==='>')open[open.length-1]={kind:'children',value:true};
+      if(c==='/'&&n==='>'){open.pop();add('opaque','');i++;}
+      i++;continue;
+    }
+    if(js&&c==='`'){i=template(i+1);continue;}
+    if(js&&c==='/'&&!ended){
+      const regex=/\/(?:[^\\/[\r\n]|\\.|\[(?:[^\]\\\r\n]|\\.)*\])+\/[A-Za-z]*/y;regex.lastIndex=i;
+      if(!regex.test(text))return null;
+      add('opaque','');i=regex.lastIndex;continue;
+    }
+    // In a .tsx file "<T," and "<T extends" start the type parameters of a function.
+    if(jsx&&c==='<'&&!ended&&/^<[A-Za-z_$>]/.test(text.slice(i,i+2))&&!/^<(?:const\s+)?[\w$]+\s*(?:,|extends\s)/.test(text.slice(i,i+200))){
+      add('opaque','');open.push({kind:'tag',value:true});i++;continue;
+    }
+    if(js&&/[([{]/.test(c)){
+      // A regex can follow the condition of a statement or a block, and a division any other pair.
+      const condition=last?.kind==='word'&&/^(?:if|while|for|with)$/.test(last.value)&&!tokenIs(tokens.at(-2),'.');
+      const block=ended||!last||/^(?:[;{})]|do|else)$/.test(last.value)||text.slice(0,i).trimEnd().endsWith('=>');
+      const value=c==='('?!condition:c==='['||!block;
+      add('symbol',c);open.push({kind:c as '('|'['|'{',value});i++;continue;
+    }
+    if(js&&/[)\]}]/.test(c)){
+      const pair=open.pop();
+      if(!pair||(pair.kind==='`'?'}':{'(':')','[':']','{':'}'}[pair.kind as '('|'['|'{'])!==c)return null;
+      if(pair.kind==='`'){i=template(i+1);continue;}
+      add('symbol',c);ended=pair.value;i++;continue;
+    }
+    // "x++ / y" and "x! / y" divide.
+    if(js&&((/[+-]/.test(c)&&c===text[i-1])||(c==='!'&&ended&&tokens.at(-1)===last))){add('symbol',c);ended=true;i++;continue;}
     if(c==='"'||c==="'"||(go&&c==='`')){
       const raw=go&&c==='`',triple=python&&text.slice(i,i+3)===c.repeat(3);
       const delim=triple?c.repeat(3):c;let j=i+delim.length,plain=!triple&&!raw&&!(go&&c==="'"),closed=false;
@@ -50,7 +108,7 @@ function tokenize(text:string,language:Language):Token[]|null {
     }
     add('symbol',c);i++;
   }
-  return tokens;
+  return open.length?null:tokens;
 }
 function normalizedCandidate(from:string,raw:string):string|null{
   if(!/^\.\.?\/[A-Za-z0-9_.@/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
@@ -66,10 +124,12 @@ function resolveJS(from:string,raw:string,files:Set<string>):string|null {
     if(files.has(p))return p;
     const alternatives=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
     const matches=alternatives.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
-    return matches.length===1?matches[0]:null;
+    // Match the same ambiguity sentinel used for extensionless alias targets.
+    return matches.length===1?matches[0]:matches.length?'':null;
   }
   const candidates=[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
-  const matches=candidates.filter(v=>files.has(v));return matches.length===1?matches[0]:null;
+  // An empty path stands for several possible files.
+  const matches=candidates.filter(v=>files.has(v));return matches.length===1?matches[0]:matches.length?'':null;
 }
 function resolvePython(from:string,imported:string,files:Set<string>):string|null {
   if(!/^\.*[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(imported))return null;
@@ -136,6 +196,19 @@ function jsImportSpecifier(tokens:Token[],start:number):{value:string;end:number
   }else return null;
   return take('from')?literal():null;
 }
+// Follow only a bare require with one plain string argument (and an optional trailing comma).
+// As for import/export, keep the lookahead bounded even across comments and newlines.
+function jsRequireSpecifier(tokens:Token[],start:number):string|null{
+  let i=start+1;
+  const peek=()=>{while(i-start<=60&&tokens[i]?.kind==='newline')i++;return i-start<=60?tokens[i]:undefined;};
+  if(!tokenIs(peek(),'('))return null;
+  i++;
+  const arg=peek();
+  if(arg?.kind!=='literal')return null;
+  i++;
+  if(tokenIs(peek(),','))i++;
+  return tokenIs(peek(),')')?arg.value:null;
+}
 function jsImports(tokens:Token[]):string[]{
   const out:string[]=[];let statementStart=true;
   for(let i=0;i<tokens.length;i++){
@@ -147,40 +220,59 @@ function jsImports(tokens:Token[]):string[]{
     }
     statementStart=false;
   }
+  let previous:Token|undefined,dots=0;
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i];
+    if(t.kind==='newline')continue;
+    // One dot is a member call, three are a spread: ...require('./first')
+    if(tokenIs(t,'require')&&(dots===0||dots===3)&&!tokenIs(previous,'#')&&!tokenIs(previous,'new')){
+      const specifier=jsRequireSpecifier(tokens,i);
+      if(specifier)out.push(specifier);
+    }
+    dots=tokenIs(t,'.')?dots+1:0;
+    previous=t;
+  }
   return out;
 }
 function pyImports(tokens:Token[]):string[]{
   const out:string[]=[];let lines:Token[][]=[[]];for(const t of tokens){if(t.kind==='newline')lines.push([]);else lines.at(-1)!.push(t);}
   for(const line of lines){
     const lead=line[0];if(!(tokenIs(lead,'import')||tokenIs(lead,'from')))continue;
-    if(tokenIs(lead,'import')){
-      // A direct import is a comma-separated list of dotted names with optional aliases.
-      // Keep the original per-line token bound, and never observe an incomplete name.
-      const end=Math.min(line.length,30);
-      const name=(i:number)=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
-      let i=1;
-      while(name(i)){
-        let spelling=line[i++].value;
-        while(i<end&&tokenIs(line[i],'.')){
-          i++;if(!name(i)){spelling='';break;}
-          spelling+='.'+line[i++].value;
-        }
-        if(!spelling)break;
-        if(i<end&&tokenIs(line[i],'as')){
-          i++;if(!name(i))break;i++;
-        }
-        if(i===line.length){out.push(spelling);break;}
-        if(i>=end)break;
-        if(tokenIs(line[i],';')){out.push(spelling);break;}
-        if(!tokenIs(line[i],','))break;
-        out.push(spelling);i++;
+    const end=Math.min(line.length,30);
+    let i=1,prefix='';
+    const at=(value:string)=>i<end&&tokenIs(line[i],value);
+    const name=()=>i<end&&line[i].kind==='word'&&alphabet.test(line[i].value);
+    const dottedName=()=>{
+      if(!name())return '';
+      let spelling=line[i++].value;
+      while(at('.')){
+        i++;if(!name())return '';
+        spelling+='.'+line[i++].value;
       }
-      continue;
+      return spelling;
+    };
+    if(tokenIs(lead,'from')){
+      // Keep the module itself and try each imported name beneath it.
+      // A dots-only prefix already ends with the separator, as in "from . import b".
+      while(at('.')){prefix+='.';i++;}
+      if(!at('import')){
+        const parent=dottedName();
+        if(!parent||!at('import'))continue;
+        prefix+=parent;out.push(prefix);prefix+='.';
+      }
+      if(!prefix)continue;
+      i++;
     }
-    let spelling='';for(let i=1;i<line.length&&i<30;i++){
-      const t=line[i];if(tokenIs(t,'as')||tokenIs(t,','))break;
-      if(tokenIs(t,'import')){if(spelling)out.push(spelling);break;}
-      if(tokenIs(t,'.')||t.kind==='word'&&alphabet.test(t.value))spelling+=t.value;else break;
+    // Both forms allow aliases. Only a direct import can have dotted list entries.
+    const grouped=prefix!==''&&at('(');
+    if(grouped)i++;
+    while(name()){
+      const spelling=prefix?prefix+line[i++].value:dottedName();
+      if(!spelling)break;
+      if(at('as')){i++;if(!name())break;i++;}
+      if((!grouped&&i===line.length)||at(grouped?')':';')){out.push(spelling);break;}
+      if(!at(','))break;
+      out.push(spelling);i++;
     }
   }return out;
 }
@@ -196,18 +288,41 @@ function goImports(tokens:Token[]):string[]{
     }start=false;
   }return out;
 }
-function resolveGo(raw:string,moduleName:string|null,files:Set<string>):string|null{
-  if(!moduleName||!raw.startsWith(`${moduleName}/`)||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))return null;
-  const p=raw.slice(moduleName.length+1);if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))return null;
-  const matches=[...files].filter(v=>posix.dirname(v)===p&&v.endsWith('.go')&&!v.endsWith('_test.go'));
-  return matches.length===1?matches[0]:null;
+function resolveGo(imports:string[],moduleName:string|null,files:Set<string>):string[]{
+  if(!moduleName)return [];
+  const directories=new Set<string>();
+  for(const raw of imports){
+    if(!raw.startsWith(moduleName+'/')||!/^[A-Za-z0-9_.\/-]{1,180}$/.test(raw)||raw.includes('//'))continue;
+    const p=raw.slice(moduleName.length+1);
+    if(p.split('/').some(x=>x==='.'||x==='..'||!x)||sensitivePath(p))continue;
+    directories.add(p);
+  }
+  if(!directories.size)return [];
+  // Package imports identify directories. Keep graph endpoints in the file inventory.
+  return [...files].filter(v=>v.endsWith('.go')&&!v.endsWith('_test.go')&&directories.has(posix.dirname(v)));
 }
-export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null){
+export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null,inventory:string[],leftOutByName=0){
   const edges:LocalEdge[]=[],environment:EnvironmentReference[]=[];
   const fileByLanguage=(language:string)=>new Set(modules.filter(m=>m.language===language&&!sensitivePath(m.path)).map(m=>m.path));
   const jsFiles=new Set([...fileByLanguage('JavaScript'),...fileByLanguage('TypeScript')]);
   const pythonFiles=fileByLanguage('Python'),goFiles=fileByLanguage('Go');
-  let inspected=0,skipped=0,totalBytes=0,attempted=0;
+  let inspected=0,skipped=leftOutByName,totalBytes=0,attempted=0;
+  const aliases=tsconfigAliases(new Set(inventory),async path=>{
+    try{
+      const text=await readText(root,path),bytes=Buffer.byteLength(text);
+      if(bytes>SOURCE_BOUNDS.bytesPerFile||totalBytes+bytes>SOURCE_BOUNDS.totalBytes)return null;
+      totalBytes+=bytes;return text;
+    }catch(_){return null;}
+  });
+  const resolveImport=async(from:string,raw:string)=>{
+    const alias=await aliases(from,raw);
+    if(!alias)return resolveJS(from,raw,jsFiles);
+    for(const target of alias.targets){
+      const found=resolveJS(posix.join(alias.base,'_'),'./'+target,jsFiles);
+      if(found!==null)return found;
+    }
+    return null;
+  };
   for(const m of modules){
     if(sensitivePath(m.path)||attempted>=SOURCE_BOUNDS.files||totalBytes>=SOURCE_BOUNDS.totalBytes||edges.length+environment.length>=SOURCE_BOUNDS.records){skipped++;continue;}
     if(!['JavaScript','TypeScript','Python','Go'].includes(m.language)){skipped++;continue;}
@@ -217,12 +332,14 @@ export async function observeLocalMetadata(root:string,modules:LocalModule[],goM
       if(!info.isFile()||info.isSymbolicLink()||info.size>SOURCE_BOUNDS.bytesPerFile||totalBytes+info.size>SOURCE_BOUNDS.totalBytes){skipped++;continue;}
       const source=await readText(root,m.path),actualBytes=Buffer.byteLength(source);
       if(actualBytes>SOURCE_BOUNDS.bytesPerFile||totalBytes+actualBytes>SOURCE_BOUNDS.totalBytes){skipped++;continue;}
-      totalBytes+=actualBytes;const lang=m.language as Language,tokens=tokenize(source,lang);
+      totalBytes+=actualBytes;const lang=m.language as Language,tokens=tokenize(source,lang,!/\.[cm]?ts$/i.test(m.path));
       if(!tokens){skipped++;continue;}
       inspected++;
       const names=envNames(tokens,lang);
       const imports=lang==='Python'?pyImports(tokens):lang==='Go'?goImports(tokens):jsImports(tokens);
-      const targets=[...new Set(imports.map(raw=>lang==='Python'?resolvePython(m.path,raw,pythonFiles):lang==='Go'?resolveGo(raw,goModule,goFiles):resolveJS(m.path,raw,jsFiles)).filter((v):v is string=>!!v&&v!==m.path))].sort();
+      const resolved=lang==='Go'?resolveGo(imports,goModule,goFiles):
+        lang==='Python'?imports.map(raw=>resolvePython(m.path,raw,pythonFiles)):await Promise.all(imports.map(raw=>resolveImport(m.path,raw)));
+      const targets=[...new Set(resolved.filter((v):v is string=>!!v&&v!==m.path))].sort();
       if(edges.length+environment.length+targets.length+names.length>SOURCE_BOUNDS.records){skipped++;inspected--;continue;}
       for(const to of targets)edges.push({from:m.path,to,kind:'local-import',generated:true});
       for(const name of names)environment.push({name,path:m.path,generated:true});
