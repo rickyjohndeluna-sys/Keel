@@ -86,7 +86,7 @@ function declares(path:string[]):boolean{
 }
 
 /** The name and the version of a PEP 508 requirement: one given as a URL has its name alone, and a path is none. */
-function requirement(text:string):Requirement|null{
+export function requirement(text:string):Requirement|null{
   const trimmed=text.trim(),m=/^([A-Za-z0-9][\w.-]{0,100})(?:\s*\[[^\]]*\])?/.exec(trimmed);
   if(!m||!/[A-Za-z0-9]$/.test(m[1]))return null;
   const name=m[1],rest=trimmed.slice(m[0].length).trim();

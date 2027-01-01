@@ -4,7 +4,7 @@ import { lstat } from "node:fs/promises";
 import { readData, writeData, readText, writeText, safePath, listFiles } from "./safeio.ts";
 import { memorySnapshot } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
-import { pyprojectRequirements } from "./pyproject.ts";
+import { pyprojectRequirements, requirement } from "./pyproject.ts";
 
 type Obj = Record<string, unknown>;
 type Issue = {code: string; file: string; message: string};
@@ -235,10 +235,15 @@ async function observation(root:string) {
       try{
         const requirements=await readText(root,"requirements.txt");
         if(requirements.length>256*1024)throw new Error("manifest too long");
-        // Only literal PEP 508-style names and simple version declarations, never direct URL/include/options/value records.
-        for(const raw of requirements.split(/\r?\n/)){
-          const m=/^\s*([A-Za-z0-9][A-Za-z0-9._-]{0,100})(?:\s*((?:[<>=!~]+)[0-9.*xXv, <>=!~+-]+))?\s*(?:#.*)?$/.exec(raw);
-          if(m)pushPython(m[1],m[2]?.trim());
+        // Join backslash continuations, strip comments and per-line pip flags, and skip URLs, paths, archives and options.
+        const logical=requirements.replace(/\\\r?\n/g," ");
+        for(const raw of logical.split(/\r?\n/)){
+          const uncommented=raw.replace(/(?:^|\s)#.*$/,"").trim();
+          if(!uncommented||uncommented.startsWith("-"))continue;
+          const spec=uncommented.replace(/\s+--[A-Za-z][A-Za-z0-9_-]*(?:=|\s+)\S+/g,"").trim();
+          if(!spec||spec.includes("@")||spec.includes("://")||spec.includes("/")||spec.includes("\\")||/\.(?:whl|tar\.gz|tgz|zip)$/i.test(spec))continue;
+          const parsed=requirement(spec);
+          if(parsed)pushPython(parsed.name,parsed.constraint);
         }
       }catch(_){diagnostics.push(err("manifest-unreadable","requirements.txt","Manifest could not be inspected; Python dependency observations are incomplete."));}
     }

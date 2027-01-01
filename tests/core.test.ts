@@ -398,3 +398,32 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
   assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
  }
 });
+
+test('requirements.txt parses extras, post/local versions, markers, and hashed continuations while skipping URLs, paths, and options',async()=>{
+ const root=await fixture();
+ await writeFile(join(root,'requirements.txt'),[
+  'fastapi[standard]==0.115.0',
+  'python-dateutil==2.9.0.post0',
+  'torch==2.4.0+cu121',
+  'tomli==2.0.1; python_version < "3.11"',
+  'numpy==2.1.0 \\',
+  '    --hash=sha256:abcdef0123456789 \\',
+  '    --hash=sha256:9876543210fedcba',
+  '-r base.txt',
+  '--index-url https://pypi.org/simple',
+  '-e ./local',
+  './local-pkg',
+  'https://example.com/pkg-1.0.tar.gz',
+  'foo @ https://example.com/foo.whl',
+  'my_pkg-1.0-py3-none-any.whl',
+ ].join('\n')+'\n');
+ await core(root,'init');
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ const names=arch.dependencies.map((d:R)=>d.name);
+ assert.deepEqual(names,['fastapi','numpy','python-dateutil','tomli','torch']);
+ assert.ok(arch.project.frameworks.includes('FastAPI'));
+ assert.equal(arch.dependencies.find((d:R)=>d.name==='fastapi').constraint,'==0.115.0');
+ assert.equal(arch.dependencies.find((d:R)=>d.name==='tomli').constraint,'==2.0.1');
+ assert.equal(arch.dependencies.find((d:R)=>d.name==='numpy').constraint,'==2.1.0');
+ assert.equal((await core(root,'verify')).ok,true);
+});
