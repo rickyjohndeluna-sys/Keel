@@ -8,7 +8,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 
 | Feature IDs | Current scope | Qualification |
 |---|---|---|
-| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; not universal detection |
+| F001–F003 | Bounded Python, Node, Go file/manifest observations and heuristics | Locally tested; explicit Go `// indirect` requirements carry an optional `indirect: true` flag; not universal detection |
 | F004–F005 | Declared test/build command plans | Locally tested; explicit supported packageManager takes priority, conflicts reported and unsupported declarations omit Node plans; no command execution |
 | F006–F008 | Literal environment names and local import relationships for supported Python/JS/TS/Go forms | Tested bounded lexical observations, including multiline static JS/TS imports and re-exports, comma-separated Python imports with aliases, and [multi-file Go packages](FORMAT.md#local-go-package-imports), in JS/TS files with divisions, regular expressions, templates and JSX; no external service inference, values, or semantic parser |
 | F009–F012 | Architecture, run, conventions, owner metadata | Local generation; no Git blame identity verification |
