@@ -412,6 +412,9 @@ test('query matches keywords on word boundaries and recognizes Next.js',async()=
  assert.equal(nextJs.ok,true);
  assert.equal(nextJs.source_file,'.keel/architecture.yaml');
  assert.equal(nextJs.field,'project');
+ for(const [question,source] of [['How is this deployed?','run'],['How are dependencies installed?','run'],['What runs in CI?','run'],['Which environments are used?','run'],['Which modules are imported by main?','architecture'],['What should I deprecate?','gotchas']]){
+  assert.equal((await core(root,'query',question)).source_file,`.keel/${source}.yaml`,question);
+ }
  const nextTask=await core(root,'query','What is next?');
  assert.equal(nextTask.ok,true);
  assert.equal(nextTask.source_file,'.keel/progress.yaml');

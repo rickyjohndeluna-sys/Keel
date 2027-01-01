@@ -526,13 +526,13 @@ async function query(root:string,docs:Record<string,Obj>,q:string):Promise<Obj>{
   if(/\b(?:owners?|ownership|who owns)\b/.test(normalized)) {file="ownership";field="owners";}
   else if(/\b(?:next|pending|tasks?|progress|todos?|blocked)\b/.test(progressQuery)){file="progress";field="tasks";}
   else if(/\b(?:state|status|built|where\b.*\bnow)\b/.test(normalized)){file="state";}
-  else if(/\b(?:environment|env vars?|configuration variables?)\b/.test(normalized)){file="run";field="env_observations";}
-  else if(/\b(?:imports?|relationships?|graphs?|module links?)\b/.test(normalized)){file="architecture";field="relationships";}
-  else if(/\b(?:commands?|run|tests?|testing|builds?|deploy|deployment|install|installation)\b/.test(normalized)){file="run";field="commands";}
+  else if(/\b(?:environments?|env vars?|configuration variables?)\b/.test(normalized)){file="run";field="env_observations";}
+  else if(/\b(?:import(?:s|ed|ing)?|relationships?|graphs?|module links?)\b/.test(normalized)){file="architecture";field="relationships";}
+  else if(/\b(?:commands?|run(?:s|ning)?|(?:test|build|deploy|install)(?:s|ed|ing|ment|ation)?)\b/.test(normalized)){file="run";field="commands";}
   else if(/\b(?:frameworks?|languages?|dependenc(?:y|ies)|architecture|modules?|entry ?points?|next\.js)\b/.test(normalized)){
     file="architecture";field=/\bdependenc(?:y|ies)\b/.test(normalized)?"dependencies":/\b(?:modules?|entry ?points?)\b/.test(normalized)?"modules":"project";
   }
-  else if(/\b(?:gotchas?|traps?|deprecat(?:ed|ion|ions)?)\b/.test(normalized)){file="gotchas";field="gotchas";}
+  else if(/\b(?:gotchas?|traps?|deprecat\w*)\b/.test(normalized)){file="gotchas";field="gotchas";}
   else if(/\b(?:conventions?|naming|patterns?)\b/.test(normalized)){file="conventions";}
   else return {ok:false,answer:null,note:"Unsupported factual query. Ask about observed languages/frameworks, paths, dependencies, commands, owners, decisions, conventions, gotchas, state or tasks. No LLM or semantic search is invoked."};
   return {ok:true,source_file:doc(file),field:field??null,answer:sanitize(field?docs[file][field]:docs[file]),untrusted_reference:true};
