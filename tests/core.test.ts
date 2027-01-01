@@ -87,6 +87,94 @@ test('Python fixture observes supported framework names and starts no process',a
  assert.equal((await core(root,'verify')).ok,true);
 });
 
+const pythonDependencies=async(toml:string)=>{
+ const root=await fixture(); await writeFile(join(root,'pyproject.toml'),toml);
+ const init=await core(root,'init');assert.equal(init.ok,true);
+ const text=await readFile(join(root,'.keel/architecture.yaml'),'utf8'),arch=JSON.parse(text) as R;
+ assert.equal((await core(root,'verify')).ok,true);
+ return {text,warnings:init.warnings,frameworks:arch.project.frameworks,found:arch.dependencies.map((d:R)=>`${d.ecosystem} ${d.name} ${d.constraint??'-'}`)};
+};
+
+test('requirements.txt lines with extras, a local version, a marker or hashes are dependencies, and URLs, paths and options are not',async()=>{
+ const root=await fixture(); await writeFile(join(root,'main.py'),'print(1)\n');
+ await writeFile(join(root,'requirements.txt'),[
+  'fastapi[standard]==0.115.0',
+  'python-dateutil==2.9.0.post0',
+  'torch==2.4.0+cu121',
+  'tomli==2.0.1; python_version < "3.11"',
+  'numpy==2.1.0 \\',
+  '    --hash=sha256:0000000000000000000000000000000000000000000000000000000000000000',
+  '',
+  '# a comment that names django',
+  '-r other.txt',
+  '-e .',
+  './local-package',
+  'https://example.invalid/pkg-1.0.whl',
+ ].join('\n'));
+ assert.equal((await core(root,'init')).ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(arch.dependencies.map((d:R)=>`${d.name} ${d.constraint??'-'}`),[
+  // A local or post version (`2.4.0+cu121`, `2.9.0.post0`) names its package; its constraint is not kept.
+  'fastapi ==0.115.0','numpy ==2.1.0','python-dateutil -','tomli ==2.0.1','torch -',
+ ]);
+ assert.deepEqual(arch.project.frameworks,['FastAPI']);
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('pyproject.toml dependencies are read from the project list, its extras and the dependency groups',async()=>{
+ const {found,frameworks,text,warnings}=await pythonDependencies(`[project]
+name = "fixture"
+description = """
+dependencies = ["in-a-text"]
+"""
+dependencies = [
+  "httpx[http2, socks]>=0.27,<1",  # "in-a-comment>=1"
+  'Flask ~= 3.0 ; python_version < "3.13"',
+  "uvicorn (>=0.30)", "anyio; python_version >= \\"3.9\\"",
+  "private @ https://user:hunter2@example.invalid/private-1.0.whl", "private-git@git+ssh://example.invalid/x.git",
+  "./vendor/local", "file:///srv/local", "zope.interface==7.*"
+]
+[project.optional-dependencies]
+cli = ["rich>=13"]
+"with space" = ['typer']
+[[tool.other.dependencies]]
+dependencies = ["of-another-tool"]
+[dependency-groups]
+test = ["coverage>=7", {include-group = "lint"}, "rich>=13"]
+lint = [ ]
+`);
+ assert.deepEqual(found,['python anyio -','python coverage >=7','python Flask ~= 3.0','python httpx >=0.27,<1','python private -','python private-git -','python rich >=13','python typer -','python uvicorn >=0.30','python zope.interface ==7.*']);
+ assert.deepEqual(frameworks,['Flask']);
+ assert.equal(warnings,undefined);
+ assert.doesNotMatch(text,/hunter2|example\.invalid|vendor|in-a-|another-tool/);
+});
+
+test('pyproject.toml dependencies are read from dotted keys and inline tables',async()=>{
+ const {found,warnings}=await pythonDependencies(`project.name = "fixture"
+project.dependencies = ["attrs"]
+project.optional-dependencies = { cli = ["click>=8"], "web" = ["jinja2"] }
+dependency-groups.dev = ["mypy"]
+project.version = 1.0
+released = 2026-12-31T10:00:00+01:00
+`);
+ assert.deepEqual(found,['python attrs -','python click >=8','python jinja2 -','python mypy -']);
+ assert.equal(warnings,undefined);
+});
+
+test('pyproject.toml of another tool keeps its known names, and a malformed one warns and keeps what was read',async()=>{
+ const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
+ assert.deepEqual(spaces.found,['python httpx -']);
+ const poetry=await pythonDependencies('[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nhttpx = "*"\n[tool.poetry.group.dev.dependencies]\npytest = "^8"\n');
+ assert.deepEqual(poetry.found,['python fastapi -','python pytest -']);
+ assert.deepEqual(poetry.frameworks,['FastAPI']);
+ assert.equal(poetry.warnings,undefined);
+ for(const end of ['["rich", ','["rich"\nname = 1','"rich','[1, 2','['.repeat(5000)]){
+  const broken=await pythonDependencies(`[project]\ndependencies = ["httpx>=1"]\n[dependency-groups]\ndev = ${end}`);
+  assert.ok(broken.found.includes('python httpx >=1'),end.slice(0,20));
+  assert.deepEqual(broken.warnings.map((w:R)=>[w.code,w.file]),[['manifest-incomplete','pyproject.toml']]);
+ }
+});
+
 test('Go fixture detects declared module dependency and plans build without execution',async()=>{
  const root=await fixture(); await writeFile(join(root,'main.go'),'package main\nfunc main(){}\n');
  await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\nrequire (\n github.com/example/widget v1.2.3\n)\n');
@@ -290,6 +378,33 @@ test('explicit packageManager takes precedence and selects matching review-only 
  }
 });
 
+
+test('Yarn install plans protect existing locks using static version or format evidence',async()=>{
+ for(const [field,lock,flag] of [
+  ['yarn@1.22.22','# yarn lockfile v1\n','--frozen-lockfile'],
+  ['yarn@4.6.0+sha512.abcdef','__metadata:\n  version: 8\n','--immutable'],
+  ['yarn@1.22.22','__metadata:\n  version: 8\n','--frozen-lockfile'],
+  ['yarn@3.8.0','# yarn lockfile v1\n','--immutable'],
+  [undefined,'# THIS IS AN AUTOGENERATED FILE.\n# yarn lockfile v1\n','--frozen-lockfile'],
+  [undefined,'# generated\n\n__metadata:\n  version: 8\n','--immutable'],
+  [undefined,'SYNTHETIC_UNKNOWN_FORMAT\n','--frozen-lockfile'],
+  ['yarn@4.6.0',null,null],
+ ] as const){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({...(field?{packageManager:field}:{}),scripts:{test:'not executed'}}));
+  if(lock!==null)await writeFile(join(root,'yarn.lock'),lock);
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);
+  assert.deepEqual(run.commands.install.argv,['yarn','install',...(flag?[flag]:[])]);
+  assert.equal(run.commands.install.review_required,true);
+  assert.deepEqual((await core(root,'test')).plan.argv,['yarn','run','test']);
+  assert.equal((await core(root,'test')).executed,false);
+  assert.equal((await core(root,'verify')).ok,true);
+  if(lock!==null)assert.equal(await readFile(join(root,'yarn.lock'),'utf8'),lock);
+  assert.doesNotMatch(JSON.stringify(run),/sha512|abcdef|SYNTHETIC_UNKNOWN_FORMAT|not executed/);
+ }
+});
+
 test('unknown or malformed explicit managers produce no Node plan or raw value; absent fields keep existing behavior',async()=>{
  for(const value of ['unsupported@1.0.0','npm@https://example.invalid/SYNTHETIC_PRIVATE','pnpm',null,42]){
   const root=await fixture();
@@ -301,11 +416,35 @@ test('unknown or malformed explicit managers produce no Node plan or raw value; 
   assert.equal((await core(root,'test')).ok,false);
   assert.doesNotMatch(JSON.stringify(init)+JSON.stringify(run),/SYNTHETIC_PRIVATE|example.invalid/);
  }
- for(const [lock,expected] of [['pnpm-lock.yaml',['pnpm','install','--frozen-lockfile']],['yarn.lock',['yarn','install']],['package-lock.json',['npm','ci']],[null,['npm','install']]] as const){
+ for(const [lock,expected] of [['pnpm-lock.yaml',['pnpm','install','--frozen-lockfile']],['yarn.lock',['yarn','install','--frozen-lockfile']],['package-lock.json',['npm','ci']],[null,['npm','install']]] as const){
   const root=await fixture();
   await writeFile(join(root,'package.json'),JSON.stringify({scripts:{test:'node test.js'}}));
   if(lock)await writeFile(join(root,lock),'');
   const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
   assert.deepEqual(run.commands.install.argv,expected);assert.equal(init.warnings,undefined);
  }
+});
+
+test('resume and context show accepted notes up to 4000 chars and still omit longer or secret-like text',async()=>{
+ const root=await nodeFixture();await core(root,'init');
+ const longNote='handoff detail '.repeat(170).trim();
+ assert.ok(longNote.length>2000 && longNote.length<=4000);
+ await memoryCommand(root,['handoff','next-agent',longNote]);
+ await memoryCommand(root,['memory','log',longNote]);
+ const resume=await core(root,'resume');
+ const context=await core(root,'context');
+ assert.equal(resume.recent_memory.handoffs[0].note,longNote);
+ assert.equal(resume.recent_memory.notes[0].note,longNote);
+ assert.equal(context.recent_memory.handoffs[0].note,longNote);
+ const state=await readData(root,'.keel/state.yaml') as R;
+ state.summary='x'.repeat(4001);
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'resume')).state.summary,'[omitted: long text]');
+ const secretLike=`${'pass'+'word'}=${'syn'+'thetic'}`;
+ state.summary=`${'a'.repeat(1200)} ${secretLike}`;
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'resume')).state.summary,'[omitted: potentially sensitive text]');
+ state.summary=secretLike;
+ await writeData(root,'.keel/state.yaml',state,{overwrite:true});
+ assert.equal((await core(root,'context')).state.summary,'[omitted: potentially sensitive text]');
 });

@@ -2,8 +2,9 @@ import { checkToolNames } from './doctor.ts';
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { readData, writeData, readText, writeText, safePath, listFiles } from "./safeio.ts";
-import { memorySnapshot } from "./memory.ts";
+import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
+import { pyprojectRequirements, requirement } from "./pyproject.ts";
 
 type Obj = Record<string, unknown>;
 type Issue = {code: string; file: string; message: string};
@@ -65,8 +66,9 @@ function cleanString(value: unknown, max=240): string | undefined {
   return value;
 }
 function cleanPath(path: string): boolean {
+  // `[id]`, `[...all]` and `$slug` are Next.js' and Remix' names for a route with a parameter.
   if(path.length===0||path.length>400||path.includes("\\")
-     ||!/^[- ._@()+\p{L}\p{N}/]+$/u.test(path)||isSecretLike(path)) return false;
+     ||!/^[- ._@()+[\]$\p{L}\p{N}/]+$/u.test(path)||isSecretLike(path)) return false;
   return !path.startsWith("/") && path.split("/").every(p=>p!==""&&p!=="."&&p!==".."&&!p.startsWith("."));
 }
 function safeVersion(constraint:unknown):constraint is string {return typeof constraint==='string' && constraint.length<=64 && /\d/.test(constraint) && /^[v0-9.xX*^~<>=!|,+ -]+$/.test(constraint) && !/\d{5,}/.test(constraint);}
@@ -123,6 +125,9 @@ async function observation(root:string) {
   // Safe lister provides root-relative paths. Bound and do not echo arbitrary path names.
   if(!Array.isArray(all)||all.length>MAX_FILES) throw new Error("File inventory exceeds the supported bound");
   const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)&&!isIgnoredPath(p)));
+  // A source file whose name cannot be recorded still counts in the coverage, so nothing is
+  // dropped without a number that says so.
+  const leftOutByName=all.filter((p):p is string=>typeof p==="string"&&!cleanPath(p)&&!!language(p)&&!isIgnoredPath(p)).length;
   const set=new Set(files);
   const sources=files.filter(p=>language(p));
   const modules:Module[]=sources.map(path=>({path,language:language(path)!,entry_point:isEntry(path),generated:true}));
@@ -160,13 +165,15 @@ async function observation(root:string) {
       for(const [dependency,label] of [["next","Next.js"],["react","React"],["vue","Vue"],["svelte","Svelte"],["express","Express"],["fastify","Fastify"],["@nestjs/core","NestJS"],["vite","Vite"],["typescript","TypeScript"],["@angular/core","Angular"],["nuxt","Nuxt"],["astro","Astro"],["@remix-run/react","Remix"],["@remix-run/dev","Remix"],["@solidjs/start","SolidStart"],["hono","Hono"]] as const)
         if(names.has(dependency))frameworks.push(label);
       const explicit=Object.hasOwn(pkg,"packageManager");
+      let yarnMajor:number|undefined;
       if(explicit){
         const declared=pkg.packageManager;
         // Only allow known manager names with a bounded version; never record the supplied version or arbitrary value.
         const match=typeof declared==="string"&&declared.length<=200
-          ? /^(npm|pnpm|yarn)@(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
+          ? /^(npm|pnpm|yarn)@(0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
         if(match){
           manager=match[1];
+          if(manager==="yarn")yarnMajor=Number(match[2]);
           for(const [lock,owner] of [["package-lock.json","npm"],["npm-shrinkwrap.json","npm"],["pnpm-lock.yaml","pnpm"],["yarn.lock","yarn"],["bun.lock","bun"],["bun.lockb","bun"]]){
             if(set.has(lock)&&owner!==manager)warnings.push(err("package-manager-conflict","package.json",`packageManager selects ${manager} but ${lock} belongs to ${owner}; review before running plans.`));
           }
@@ -174,7 +181,21 @@ async function observation(root:string) {
       }else manager=set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
       if(manager){
         const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])] : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
-        commands.install=buildCommand(install,explicit?"package.json packageManager and lock file presence":"package manifest and lock file presence");
+        let installSource=explicit?"package.json packageManager and lock file presence":"package manifest and lock file presence";
+        if(manager==="yarn"&&set.has("yarn.lock")){
+          // Explicit packageManager wins. Otherwise only inspect the bounded lockfile preamble;
+          // never parse dependency data or execute Yarn. Unknown format uses the compatibility flag.
+          let modern=yarnMajor!==undefined&&yarnMajor>=2;
+          if(yarnMajor===undefined){
+            try{
+              const first=(await readText(root,"yarn.lock")).slice(0,4096).split(/\r?\n/).find(line=>line.trim()&&!line.trimStart().startsWith("#"));
+              modern=first?.trimEnd()==="__metadata:";
+            }catch(_){/* unreadable/oversized lock: keep the conservative compatibility flag */}
+            installSource=modern?"package manifest and yarn.lock metadata header":"package manifest and yarn.lock presence (Yarn compatibility flag)";
+          }
+          install.push(modern?"--immutable":"--frozen-lockfile");
+        }
+        commands.install=buildCommand(install,installSource);
         const script=(name:string)=>nodeScriptNames.includes(name)?buildCommand([manager!,"run",name],"package.json script name"):null;
         commands.run=script("start")??script("dev");
         commands.test=script("test");
@@ -184,23 +205,31 @@ async function observation(root:string) {
     }catch(_){diagnostics.push(err("manifest-invalid","package.json","Manifest is not readable supported JSON object; run plans unavailable."));}
   }
 
+  const pythonFrameworks=new Map([["fastapi","FastAPI"],["flask","Flask"],["django","Django"]]);
+  const pushPython=(name:string,constraint?:string)=>{
+    pushDep(name,"python",constraint);
+    const framework=pythonFrameworks.get(name.toLowerCase());
+    if(framework)frameworks.push(framework);
+  };
   const pyManifests=["pyproject.toml","requirements.txt","setup.py","setup.cfg","pytest.ini"].filter(p=>set.has(p));
   if(pyManifests.length){
     languages.add("Python");
     manifests.push(...pyManifests);
-    // pyproject contents are used solely for conventional section/key and known framework names.
+    // pyproject contents are used solely for the declared dependencies, conventional section/key and known framework names.
     if(set.has("pyproject.toml")){
       try {
         const toml=await readText(root,"pyproject.toml");
         if(toml.length>256*1024) throw new Error("manifest too long");
-        const known=["fastapi","flask","django","pytest","numpy","pandas"];
+        const declared=pyprojectRequirements(toml);
+        for(const {name,constraint} of declared.requirements)pushPython(name,constraint);
+        if(!declared.complete)warnings.push(err("manifest-incomplete","pyproject.toml","Manifest could not be read to its end; Python dependency observations may be incomplete."));
+        // Other tools, such as Poetry, keep their dependencies in tables of their own: only known names are looked for there.
+        const read=new Set(declared.requirements.map(d=>d.name.toLowerCase()));
+        const known=["fastapi","flask","django","pytest","numpy","pandas"].filter(name=>!read.has(name));
         for(const name of known){
           // Match conservative dependency tokens, not arbitrary URL/value text.
           if(new RegExp(`(?:^|[\\s,\\[\\"'])${name}(?:[\\s,\\]'\\"<=>~!;]|$)`,"im").test(toml)){
-            pushDep(name,"python");
-            if(name==="fastapi")frameworks.push("FastAPI");
-            if(name==="flask")frameworks.push("Flask");
-            if(name==="django")frameworks.push("Django");
+            pushPython(name);
           }
         }
         if(!commands.test && /(?:^|\n)\s*\[tool\.pytest(?:\.ini_options)?\]/.test(toml))commands.test=buildCommand(["python","-m","pytest"],"pyproject.toml pytest section");
@@ -211,9 +240,12 @@ async function observation(root:string) {
         const requirements=await readText(root,"requirements.txt");
         if(requirements.length>256*1024)throw new Error("manifest too long");
         // Only literal PEP 508-style names and simple version declarations, never direct URL/include/options/value records.
+        // A requirement may carry extras, a marker or a local version, and a hashed one is continued over lines.
         for(const raw of requirements.split(/\r?\n/)){
-          const m=/^\s*([A-Za-z0-9][A-Za-z0-9._-]{0,100})(?:\s*((?:[<>=!~]+)[0-9.*xXv, <>=!~+-]+))?\s*(?:#.*)?$/.exec(raw);
-          if(m){pushDep(m[1],"python",m[2]?.trim()); const normalized=m[1].toLowerCase();if(normalized==='fastapi')frameworks.push('FastAPI');if(normalized==='flask')frameworks.push('Flask');if(normalized==='django')frameworks.push('Django');}
+          const line=raw.replace(/(?:^|\s)#.*$/,"").trim().replace(/\\$/,"").trim();
+          if(!line||line.startsWith("-"))continue;
+          const found=requirement(line);
+          if(found)pushPython(found.name,found.constraint);
         }
       }catch(_){diagnostics.push(err("manifest-unreadable","requirements.txt","Manifest could not be inspected; Python dependency observations are incomplete."));}
     }
@@ -242,8 +274,8 @@ async function observation(root:string) {
     if(!commands.build)commands.build=buildCommand(["go","build","./..."],"go.mod presence");
     if(!commands.run&&set.has("main.go"))commands.run=buildCommand(["go","run","."],"conventional root entry point");
   }
-  dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name)||String(a.constraint??"").localeCompare(String(b.constraint??""))):a.ecosystem.localeCompare(b.ecosystem));
-  const metadata=await observeLocalMetadata(root,modules,goModule);
+  dependencies.sort((a,b)=>a.ecosystem===b.ecosystem?(a.name.localeCompare(b.name,"en")||String(a.constraint??"").localeCompare(String(b.constraint??""),"en")):a.ecosystem.localeCompare(b.ecosystem,"en"));
+  const metadata=await observeLocalMetadata(root,modules,goModule,files,leftOutByName);
   const project={languages:sorted(languages),frameworks:sorted(frameworks)};
   const snapshot = {project, modules, dependencies, commands, metadata, manifests:sorted(manifests), nodeScriptNames:sorted(nodeScriptNames), manager:manager??null};
   // This is a metadata fingerprint, not a source-content or security hash.
@@ -455,9 +487,9 @@ async function update(root:string):Promise<Obj>{
 }
 
 function maskText(value:string):string{
-  if(value.length>1000)return "[omitted: long text]";
   // Omit suspicious credential assignments/URLs/markers; not a secret scanner or guarantee.
   if (isSecretLike(value)) return "[omitted: potentially sensitive text]";
+  if(value.length>MAX_TEXT)return "[omitted: long text]";
   return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,"");
 }
 function sanitize(value:unknown,depth=0):unknown{

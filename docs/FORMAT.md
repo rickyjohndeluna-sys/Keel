@@ -11,7 +11,8 @@ of an application release or compatibility with an external standard.
 
 Canonical writes use UTF-8 formatted JSON, an interoperable subset of YAML.
 The CLI also reads a limited, bounded block-YAML subset: indented mappings and
-sequences, compact sequence mappings, single/double quotes, comments, and flat
+sequences (including sequences whose `- ` items start at the same indent as
+their parent key), compact sequence mappings, single/double quotes, comments, and flat
 scalar flow lists. Nested flow collections require strict JSON. Dates and general
 YAML-specific implicit types remain strings. The parser rejects duplicates, merge
 keys, anchors, aliases, tags, directives, multiline scalars and multiple documents.
@@ -44,6 +45,32 @@ existing format-one decision files; when that key is present it must be
 `1`. New decision records should include it. New observation fields are
 optional in the structural schema so existing documents remain readable;
 changing the observation baseline may require a reviewed metadata update.
+
+## Local TypeScript path aliases
+
+For an import such as `@/components/Button`, Keel reads the nearest
+`tsconfig.json` in the folders above the importing JavaScript or TypeScript
+file. It uses `paths` and `baseUrl` from `compilerOptions`, also when they come
+from a relative `extends` inside the project. Like TypeScript, it takes an exact
+name first, then the pattern with the longest text before its `*`, and tries
+the targets in order. A target becomes a `local-import` relationship when it
+matches exactly one local module file inside the project.
+
+Settings from a package in `extends`, `references`, `rootDirs` and
+`${configDir}` are not followed. Such a setting, or a file that cannot be read,
+gives no relationship and no error.
+
+## Local Python imports
+
+For `from pkg import a, b as alias`, Keel looks for `pkg`, `pkg.a` and
+`pkg.b`. Each can produce a `local-import` relationship when it matches
+exactly one local module file or package initializer. The alias and names
+without a matching file add no relationships.
+
+Absolute imports search the project root and `src/`. Relative imports start
+at the importing file's directory, so `from . import b` can link to a sibling
+`b.py`. Keel examines the first 30 tokens of a single line and does not run
+Python to look up names.
 
 ## Local Go package imports
 
