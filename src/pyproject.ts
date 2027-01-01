@@ -92,8 +92,14 @@ export function pyprojectRequirements(toml:string):{requirements:Requirement[];c
 }
 
 function declares(path:string[]):boolean{
-  return path[0]==="project"?(path.length===2&&path[1]==="dependencies")||(path.length===3&&path[1]==="optional-dependencies")
-    :path[0]==="dependency-groups"&&path.length===2;
+  if(path[0]==="project")return (path.length===2&&path[1]==="dependencies")||(path.length===3&&path[1]==="optional-dependencies");
+  if(path[0]==="dependency-groups")return path.length===2;
+  // Non-Poetry tools keep dependency lists in their own tables; read only those tables.
+  if(path[0]!=="tool")return false;
+  if(path[1]==="pdm")return path[2]==="dependencies"||path[2]==="dev-dependencies";
+  if(path[1]==="hatch")return path[2]==="envs"&&(path[path.length-1]==="dependencies"||path[path.length-1]==="extra-dependencies");
+  if(path[1]==="uv")return path[path.length-1]==="dependencies"||path[path.length-1]==="dev-dependencies";
+  return false;
 }
 
 /** The name and the version of a PEP 508 requirement: one given as a URL has its name alone, and a path is none. */
