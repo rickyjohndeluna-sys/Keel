@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat, readdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { coreCommand } from '../src/core.ts';
@@ -234,6 +234,27 @@ test('Go fixture detects declared module dependency and plans build without exec
  assert.deepEqual((await core(root,'build')).plan.argv,['go','build','./...']);
  assert.equal((await core(root,'build')).executed,false);
  assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('init and verify exclude generated directories before counting files',async t=>{
+ const root=await fixture();t.after(()=>rm(root,{recursive:true,force:true}));
+ await writeFile(join(root,'go.mod'),'module example.invalid/sample\ngo 1.22\n');
+ await writeFile(join(root,'main.go'),'package main\n');
+ // A suffix that excludes a file does not exclude a directory containing source.
+ await mkdir(join(root,'docs.crt'));await writeFile(join(root,'docs.crt','note.go'),'package note\n');
+ const vendor=join(root,'vendor');await mkdir(join(vendor,'a'),{recursive:true});
+ for(let i=0;i<2100;i++)await writeFile(join(vendor,'a',`f${i}.go`),'package dep\n');
+ assert.equal((await core(root,'init')).ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.deepEqual(arch.modules.map((m:R)=>m.path),['docs.crt/note.go','main.go']);
+ assert.deepEqual(arch.observation.manifests,['go.mod']);
+ // A build that adds the same files in a nested ignored directory causes no drift.
+ await mkdir(join(root,'output'));await rename(vendor,join(root,'output','BuIlD'));
+ assert.equal((await core(root,'verify')).ok,true);
+ // The same ordinary files in a source directory still exhaust the inventory.
+ await rename(join(root,'output','BuIlD'),join(root,'src'));
+ const result=await core(root,'verify');assert.equal(result.ok,false);
+ assert.match(result.issues.find((i:R)=>i.code==='observation-failed')?.message??'',/2000 files.*smaller directory/i);
 });
 
 test('observed drift: added path, removed path, and changed dependency metadata',async()=>{
