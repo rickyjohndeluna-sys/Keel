@@ -1,7 +1,7 @@
 import { checkToolNames } from './doctor.ts';
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { readData, writeData, readText, writeText, safePath, listFiles, serializeData } from "./safeio.ts";
+import { readData, writeData, readText, writeText, safePath, listFiles, serializeData, EnumerationLimitError } from "./safeio.ts";
 import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
 import { pyprojectRequirements, requirement } from "./pyproject.ts";
@@ -105,10 +105,11 @@ function language(path:string):string|undefined {
 function isEntry(path:string):boolean {
   return /(?:^|\/)(?:main\.go|main\.py|app\.py|manage\.py|__main__\.py|index\.[cm]?[jt]sx?|main\.[cm]?[jt]sx?|server\.[cm]?[jt]sx?)$/i.test(path);
 }
-function isIgnoredPath(p:string):boolean {
+function isIgnoredPath(p:string,directory=false):boolean {
   const chunks=p.split("/");
   return chunks.some(x=>x.startsWith(".") || ["node_modules","vendor","dist","build","coverage","__pycache__","venv","env","secrets","credentials"].includes(x.toLowerCase()))
-    || /(?:\.env(?:\.|$)|\.(?:pem|pfx|key|crt|p12|ovpn)$)/i.test(p)
+    // A file suffix alone does not exclude a directory's contents (e.g. docs.crt/main.go).
+    || /(?:\.env(?:\.|$)|\.(?:pem|pfx|key|crt|p12|ovpn)$)/i.test(directory?p+'/':p)
     || chunks.some(x=>/(?:^|[._-])(?:credentials?|secrets?|passwords?|priv(?:ate)?[_-]?keys?|tokens?|api[_-]?keys?)(?:[._-]|$)/i.test(x));
 }
 
@@ -121,13 +122,13 @@ async function pathExists(root:string,rel:string):Promise<boolean>{
 }
 
 async function observation(root:string) {
-  let all=await listFiles(root,".",MAX_FILES);
+  const all=await listFiles(root,".",MAX_FILES,isIgnoredPath);
   // Safe lister provides root-relative paths. Bound and do not echo arbitrary path names.
   if(!Array.isArray(all)||all.length>MAX_FILES) throw new Error("File inventory exceeds the supported bound");
-  const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)&&!isIgnoredPath(p)));
+  const files=sorted(all.filter(p=>typeof p==="string" && cleanPath(p)));
   // A source file whose name cannot be recorded still counts in the coverage, so nothing is
   // dropped without a number that says so.
-  const leftOutByName=all.filter((p):p is string=>typeof p==="string"&&!cleanPath(p)&&!!language(p)&&!isIgnoredPath(p)).length;
+  const leftOutByName=all.filter((p):p is string=>typeof p==="string"&&!cleanPath(p)&&!!language(p)).length;
   const set=new Set(files);
   const sources=files.filter(p=>language(p));
   const modules:Module[]=sources.map(path=>({path,language:language(path)!,entry_point:isEntry(path),generated:true}));
@@ -442,7 +443,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
       const archivedR=asObj(asObj(docs.run?.generation).snapshot);
       if(!eq(archivedA,archFields(o)))issues.push(err("baseline-drift",doc("architecture"),"Generated snapshot is stale or inconsistent."));
       if(!eq(archivedR,runFields(o)))issues.push(err("baseline-drift",doc("run"),"Generated run metadata snapshot is stale or inconsistent."));
-    }catch(_){issues.push(err("observation-failed",".","Could not safely recalculate bounded repository observation."));}
+    }catch(e){issues.push(err("observation-failed",".",e instanceof EnumerationLimitError?e.message:"Could not safely recalculate bounded repository observation."));}
   }
   return {ok:issues.length===0,mode:observed?"verify":"lint",issues,...(warnings.length?{warnings}:{}),limits:LIMITS};
 }
