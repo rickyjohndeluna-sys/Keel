@@ -171,7 +171,7 @@ async function observation(root:string) {
         const declared=pkg.packageManager;
         // Only allow known manager names with a bounded version; never record the supplied version or arbitrary value.
         const match=typeof declared==="string"&&declared.length<=200
-          ? /^(npm|pnpm|yarn)@(0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
+          ? /^(npm|pnpm|yarn|bun)@(0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(declared):null;
         if(match){
           manager=match[1];
           if(manager==="yarn")yarnMajor=Number(match[2]);
@@ -179,9 +179,11 @@ async function observation(root:string) {
             if(set.has(lock)&&owner!==manager)warnings.push(err("package-manager-conflict","package.json",`packageManager selects ${manager} but ${lock} belongs to ${owner}; review before running plans.`));
           }
         }else warnings.push(err("package-manager-unsupported","package.json","packageManager is unsupported or malformed; Node command plans are unavailable."));
-      }else manager=set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
+      }else manager=set.has("bun.lock")||set.has("bun.lockb")?"bun":set.has("pnpm-lock.yaml")?"pnpm":set.has("yarn.lock")?"yarn":"npm";
       if(manager){
-        const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])] : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
+        const install=manager==="pnpm" ? ["pnpm","install",...(set.has("pnpm-lock.yaml")?["--frozen-lockfile"]:[])]
+          : manager==="bun" ? ["bun","install",...(set.has("bun.lock")||set.has("bun.lockb")?["--frozen-lockfile"]:[])]
+          : manager==="yarn"?["yarn","install"] : ["npm",set.has("package-lock.json")?"ci":"install"];
         let installSource=explicit?"package.json packageManager and lock file presence":"package manifest and lock file presence";
         if(manager==="yarn"&&set.has("yarn.lock")){
           // Explicit packageManager wins. Otherwise only inspect the bounded lockfile preamble;
