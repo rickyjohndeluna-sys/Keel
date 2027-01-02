@@ -1,10 +1,49 @@
-# Keel
+<div align="center">
 
+<h1><img src="assets/keel-logo.svg" width="34" alt=""> Keel</h1>
+
+**Your codebase, explained in plain files for humans, AI, and CI.**
+
+[Website](https://uniqueoss.com) · [Releases](https://github.com/uniqueopensource/Keel/releases) · [Issues](https://github.com/uniqueopensource/Keel/issues)
+
+[![npm version](https://img.shields.io/npm/v/@uniqueoss/keel?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/@uniqueoss/keel)
 [![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/keel?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/keel)
+[![GitHub stars](https://img.shields.io/github/stars/uniqueopensource/Keel?logo=github&label=stars&color=F5B301)](https://github.com/uniqueopensource/Keel/stargazers)
+[![License](https://img.shields.io/badge/license-Apache%202.0-2EA44F)](LICENSE)
 
-<img src="assets/keel-logo.svg" alt="Keel logo" width="112" height="112" />
+</div>
 
-Your codebase, explained in plain files for humans, AI, and CI.
+**npx (Node.js)**
+
+```sh
+npx @uniqueoss/keel --help
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/uniqueopensource/Keel/main/install.ps1 | iex
+```
+
+**Windows (Command Prompt)**
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/Keel/main/install.ps1 | iex"
+```
+
+**macOS and Linux (Terminal)**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/Keel/main/install.sh | sh
+```
+
+Works on a computer without Node.js or Python. Everything it needs comes along. Run it again any time to update.
+
+Then run it. If the command is not found, open a new terminal window first.
+
+```sh
+keel --help
+```
 
 Keel generates `.keel/` inside your repo — a spec of your architecture,
 commands, conventions, owners, decisions, memory, templates, playbooks,
