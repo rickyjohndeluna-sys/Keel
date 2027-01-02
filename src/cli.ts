@@ -30,7 +30,7 @@ const HELP_BY_COMMAND:Record<string,string>={
  doctor:'keel doctor [--fix] — check known tool presence; never install',
  query:'keel query <supported factual question>',
  export:'keel export --format json|md',
- context:'keel context [--for-agent NAME] — untrusted local reference data',
+ context:'keel context [--for-agent NAME] [--limit CHARS] — untrusted local reference data, most important parts first',
  resume:'keel resume — inspect local handoff context',
  memory:'keel memory show | log NOTE | next TASK | forget ID',
  eval:'keel eval record --target TARGET --method METHOD --input INPUT --expected EXPECTED --result RESULT | list | show ID | compare ID ID | report',

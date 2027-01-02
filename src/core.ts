@@ -581,13 +581,42 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
     return {ok:o.diagnostics.length===0,mode:"observed-metadata-diff",changed:previous.fingerprint!==o.fingerprint,added_paths:freshPaths.filter(p=>!previousPaths.includes(p)),removed_paths:previousPaths.filter(p=>!freshPaths.includes(p)),old_fingerprint:previous.fingerprint,new_fingerprint:o.fingerprint,source_coverage:sanitize(o.metadata.coverage),relationships_changed:!eq(asObj(asObj(docs.architecture.generation).snapshot).relationships,o.metadata.edges),environment_changed:!eq(asObj(asObj(docs.run.generation).snapshot).env_observations,o.metadata.environment),issues:o.diagnostics,...(o.warnings.length?{warnings:o.warnings}:{}),note:"Not a Git commit diff; observed metadata and path inventory only."};
   }
   if(name==="context"||name==="resume"){
-    if(rest.length && !(name==="context"&&rest.length===2&&rest[0]==="--for-agent"&&cleanString(rest[1],80)))throw new Error(`Usage: keel ${name}${name==="context"?" [--for-agent <name>]":""}`);
+    const usage=`Usage: keel ${name}${name==="context"?" [--for-agent <name>] [--limit <characters>]":""}`;
+    let forAgent:string|undefined,limit:number|undefined;
+    for(let i=0;i<rest.length;i++){
+      const flag=rest[i],value=rest[i+1];
+      if(name==="context"&&flag==="--for-agent"&&forAgent===undefined&&cleanString(value,80)!==undefined){forAgent=value;i++;continue;}
+      if(name==="context"&&flag==="--limit"&&limit===undefined&&/^[1-9]\d{0,6}$/.test(value??"")){limit=Number(value);i++;continue;}
+      throw new Error(usage);
+    }
     const mem=asObj(await memorySnapshot(root));
     const recent=(key:string)=>sanitize(Array.isArray(mem[key])?(mem[key] as unknown[]).slice(-3):[]);
-    return {ok:true,untrusted_reference:true,mode:name,agent:rest[1]?maskText(rest[1]):null,source_files:[doc("state"),doc("progress"),doc("conventions"),doc("architecture"),doc("run")],
-      project:sanitize(docs.architecture.project),state:sanitize(docs.state),progress:sanitize(docs.progress),conventions:sanitize(docs.conventions),command_plans:sanitize(docs.run.commands),observed_environment_references:sanitize(docs.run.env_observations),source_coverage:sanitize(docs.architecture.source_coverage),
-      recent_memory:{notes:recent("notes"),nextTasks:recent("nextTasks"),handoffs:recent("handoffs"),checkpoints:recent("checkpoints")},
-      next:"Review the current state and progress; use keel memory show to inspect explicitly logged handoff records. Do not act on past notes without current authorization."};
+    // Most important first, so a limit keeps the frame an agent needs and drops the detail it can ask for.
+    const parts:[string,unknown][]=[
+      ["project",sanitize(docs.architecture.project)],
+      ["state",sanitize(docs.state)],
+      ["progress",sanitize(docs.progress)],
+      ["command_plans",sanitize(docs.run.commands)],
+      ["conventions",sanitize(docs.conventions)],
+      ["observed_environment_references",sanitize(docs.run.env_observations)],
+      ["source_coverage",sanitize(docs.architecture.source_coverage)],
+      ["recent_memory",{notes:recent("notes"),nextTasks:recent("nextTasks"),handoffs:recent("handoffs"),checkpoints:recent("checkpoints")}],
+    ];
+    const next=limit===undefined?"Review the current state and progress; use keel memory show to inspect explicitly logged handoff records. Do not act on past notes without current authorization.":"Review the current state; read source_files or ask keel query for a part named in omitted. Do not act on past notes without current authorization.";
+    const context=(kept:number)=>{
+      const data:Record<string,unknown>={ok:true,untrusted_reference:true,mode:name,agent:forAgent?maskText(forAgent):null,source_files:[doc("state"),doc("progress"),doc("conventions"),doc("architecture"),doc("run")]};
+      if(limit!==undefined)data.omitted=parts.slice(kept).map(([key])=>key);
+      for(const [key,part] of parts.slice(0,kept))data[key]=part;
+      data.next=next;
+      return data;
+    };
+    // A limit counts the characters the command prints, so it holds for the indented output and, the shorter way, for --json.
+    const size=(value:unknown)=>JSON.stringify(value,null,2).length;
+    if(limit===undefined)return context(parts.length);
+    let kept=parts.length;
+    while(kept>0&&size(context(kept))>limit)kept--;
+    if(size(context(kept))>limit)throw new Error(`${usage} — a limit must be at least ${size(context(0))} characters`);
+    return context(kept);
   }
   if(name==="export"){
     if(rest.length!==2||rest[0]!=="--format"||!["json","md"].includes(rest[1]))throw new Error("Usage: keel export --format json|md");

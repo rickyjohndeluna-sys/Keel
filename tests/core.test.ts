@@ -448,3 +448,51 @@ test('resume and context show accepted notes up to 4000 chars and still omit lon
  await writeData(root,'.keel/state.yaml',state,{overwrite:true});
  assert.equal((await core(root,'context')).state.summary,'[omitted: potentially sensitive text]');
 });
+test('a context limit keeps the most important parts first and names the ones it leaves out',async()=>{
+ const root=await nodeFixture();
+ assert.equal((await core(root,'init')).ok,true);
+ const shape=['ok','untrusted_reference','mode','agent','source_files','project','state','progress','command_plans','conventions','observed_environment_references','source_coverage','recent_memory','next'];
+ const parts=shape.slice(5,-1);
+ // The limit counts the characters the CLI prints, so measure the same indented text.
+ const chars=(value:unknown)=>JSON.stringify(value,null,2).length;
+ const all=await core(root,'context');
+ // Without a limit the parts are unchanged, only read most important first, and nothing is left out.
+ assert.deepEqual(Object.keys(all),shape);
+ assert.equal(all.limit,undefined);assert.equal(all.omitted,undefined);
+ const full=chars(all);
+
+ // With room to spare every part is present and no part is reported as missing.
+ const roomy=await core(root,'context','--for-agent','helper','--limit',String(full*2));
+ assert.equal(roomy.agent,'helper');
+ assert.deepEqual(roomy.omitted,[]);
+ for(const key of parts)assert.ok(Object.hasOwn(roomy,key),key);
+
+ const limit=Math.floor(full/2);
+ const narrow=await core(root,'context','--limit',String(limit));
+ assert.ok(chars(narrow)<=limit);
+ const kept=parts.filter(key=>!narrow.omitted.includes(key));
+ assert.ok(kept.length>0&&narrow.omitted.length>0);
+ // What stays is a leading run, so the cut only ever removes the least important tail.
+ assert.deepEqual(kept,parts.slice(0,kept.length));
+ assert.equal(kept[0],'project');
+ assert.ok(narrow.omitted.includes('recent_memory'));
+ for(const key of parts)assert.equal(Object.hasOwn(narrow,key),kept.includes(key),key);
+ // The parts that went are said out loud, with where they can still be read.
+ assert.ok(narrow.next.includes('omitted')&&narrow.next.includes('source_files'));
+
+ // The fixed fields have a size of their own; a limit below it cannot be honoured, so it is refused.
+ const refused=await core(root,'context','--limit','1').then(()=>'',(e:Error)=>e.message);
+ const floor=Number(/at least (\d+) characters/.exec(refused)?.[1]);
+ assert.ok(floor>0&&floor<full,refused);
+ const frame=await core(root,'context','--limit',String(floor));
+ assert.equal(chars(frame),floor);
+ assert.deepEqual(frame.omitted,parts);
+ for(const key of parts)assert.ok(!Object.hasOwn(frame,key),key);
+ await assert.rejects(core(root,'context','--limit',String(floor-1)),/a limit must be at least \d+ characters/);
+
+ const usage=(name:string)=>(e:Error)=>e.message.startsWith(`Usage: keel ${name}`);
+ for(const args of [['--limit','0'],['--limit','12abc'],['--limit'],['--limit','500','--limit','600'],['--limit','500','--for-agent','a','--for-agent','b']])
+  await assert.rejects(core(root,'context',...args),usage('context'));
+ // A limit narrows the context for an agent, not the shorter resume report.
+ await assert.rejects(core(root,'resume','--limit','500'),usage('resume'));
+});
