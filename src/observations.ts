@@ -118,7 +118,16 @@ function normalizedCandidate(from:string,raw:string):string|null{
 function resolveJS(from:string,raw:string,files:Set<string>):string|null {
   const p=normalizedCandidate(from,raw);if(!p)return null;
   const ext=posix.extname(p);
-  const candidates=ext?[p]:[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
+  if(ext){
+    // Explicit emitted-JavaScript imports may refer to TypeScript sources.
+    // Prefer a real file; otherwise follow only a unique compatible source.
+    if(files.has(p))return p;
+    const alternatives=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
+    const matches=alternatives.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
+    // Match the same ambiguity sentinel used for extensionless alias targets.
+    return matches.length===1?matches[0]:matches.length?'':null;
+  }
+  const candidates=[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
   // An empty path stands for several possible files.
   const matches=candidates.filter(v=>files.has(v));return matches.length===1?matches[0]:matches.length?'':null;
 }

@@ -48,6 +48,7 @@ local reference CLI. The CLI has a public GitHub 0.1.0 pre-release and a public 
 ## Definition-of-done evidence
 
 - Python, Node and Go fixtures initialize and verify locally; ten starters all initialize.
+- Node import observation resolves explicit `.js`, `.mjs` and `.cjs` paths to a unique compatible TypeScript source when the exact file is absent; ambiguous matches are omitted.
 - Synthetic Node manifests verify Angular, Nuxt, Astro, Remix, SolidStart and Hono framework labels, including sorted and deduplicated output from multiple dependency groups; this does not install or run those frameworks.
 - Actual CLI tests verify metadata drift, preserve authored records, and check that a command plan does not execute a test script.
 - Three workspace members tested with one deliberately drifted member.

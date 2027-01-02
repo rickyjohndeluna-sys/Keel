@@ -24,6 +24,19 @@ test('observes explicit local imports and only environment names, omits strings,
  assert.equal((await run(r,'verify')).ok,true);
 });
 
+test('resolves explicit JavaScript extensions to unique TypeScript sources',async()=>{
+ const r=await root();
+ await writeFile(join(r,'main.ts'),`import './plain.js';\nimport './view.js';\nimport './module.mjs';\nimport './common.cjs';\nimport './prefer.js';\nimport './ambiguous.js';\nimport './missing.js';\nimport './wrong.mjs';\n`);
+ for(const name of ['plain.ts','view.tsx','module.mts','common.cts','prefer.js','prefer.ts','ambiguous.ts','ambiguous.tsx','wrong.ts']){
+  await writeFile(join(r,name),'export const value = 1;');
+ }
+ await run(r,'init');const arch=await readData(r,'.keel/architecture.yaml') as any;
+ assert.deepEqual(arch.relationships.map((e:any)=>[e.from,e.to]),[
+  ['main.ts','common.cts'],['main.ts','module.mts'],['main.ts','plain.ts'],['main.ts','prefer.js'],['main.ts','view.tsx']
+ ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
 async function project(files:Record<string,string>){
  const r=await root();
  for(const [path,text] of Object.entries(files)){await mkdir(join(r,path,'..'),{recursive:true});await writeFile(join(r,path),text);}
@@ -62,6 +75,17 @@ test('resolves the path aliases of the nearest tsconfig.json as TypeScript does'
   'src/main.tsx > config.ts','src/main.tsx > deep/one.ts','src/main.tsx > generated/made.ts','src/main.tsx > src/card.ts',
   'src/main.tsx > src/components/Button.tsx','src/main.tsx > src/lib/index.ts','src/main.tsx > src/local.ts','src/main.tsx > src/old.js',
  ]);
+ assert.equal((await run(r,'verify')).ok,true);
+});
+
+test('explicit emitted-JavaScript aliases stop on an ambiguous TypeScript source',async()=>{
+ const {r,edges}=await project({
+  'tsconfig.json':'{"compilerOptions":{"paths":{"@/*":["./src/*","./generated/*"]}}}',
+  'main.ts':"import '@/twin.js';\nimport '@/unique.js';\nimport '@/fallback.js';\n",
+  'src/twin.ts':source,'src/twin.tsx':source,'generated/twin.js':source,
+  'src/unique.ts':source,'generated/unique.js':source,'generated/fallback.ts':source,
+ });
+ assert.deepEqual(edges,['main.ts > generated/fallback.ts','main.ts > src/unique.ts']);
  assert.equal((await run(r,'verify')).ok,true);
 });
 
