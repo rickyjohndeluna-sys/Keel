@@ -11,7 +11,7 @@ type Issue = {code: string; file: string; message: string};
 type Command = { argv: string[]; source: string; generated: true; review_required: true };
 type Commands = Record<string, Command | null>;
 type Module = { path: string; language: string; entry_point: boolean; generated: true };
-type Dependency = { name: string; ecosystem: string; generated: true; constraint?:string };
+type Dependency = { name: string; ecosystem: string; generated: true; constraint?:string; indirect?:boolean };
 
 const VERSION = 1;
 const MAX_FILES = 2000;
@@ -141,11 +141,11 @@ async function observation(root:string) {
   const nodeScriptNames:string[]=[];
   let manager:string|undefined;
   let goModule:string|null=null;
-  const pushDep=(name:string,ecosystem:string,constraint?:unknown)=>{
+  const pushDep=(name:string,ecosystem:string,constraint?:unknown,indirect=false)=>{
     if(!depName(name))return;
     // Record version-like declarative syntax only; never persist URLs, paths, credentials or arbitrary manifest values.
     const safeConstraint=safeVersion(constraint)?constraint:undefined;
-    if(!dependencies.some(d=>d.name===name&&d.ecosystem===ecosystem&&d.constraint===safeConstraint)) dependencies.push({name,ecosystem,generated:true,...(safeConstraint?{constraint:safeConstraint}:{})});
+    if(!dependencies.some(d=>d.name===name&&d.ecosystem===ecosystem&&d.constraint===safeConstraint)) dependencies.push({name,ecosystem,generated:true,...(safeConstraint?{constraint:safeConstraint}:{}),...(indirect?{indirect:true}:{})});
   };
 
   if(set.has("package.json")){
@@ -267,7 +267,7 @@ async function observation(root:string) {
         if(/^require\s*\(/.test(line)){block=true;continue;}
         if(line===")"){block=false;continue;}
         const m=(block?/^([\w./-]+)\s+(v\d[^\s]*)/:/^require\s+([\w./-]+)\s+(v\d[^\s]*)/).exec(line);
-        if(m)pushDep(m[1],"go",m[2]);
+        if(m)pushDep(m[1],"go",m[2],/^\s+\/\/\s*indirect(?:\s*$|;)/.test(line.slice(m[0].length)));
       }
     }catch(_){diagnostics.push(err("manifest-unreadable","go.mod","Manifest could not be inspected; Go dependency observations are incomplete."));}
     if(!commands.test)commands.test=buildCommand(["go","test","./..."],"go.mod presence");
@@ -330,7 +330,7 @@ function validateDocument(name:string,value:unknown):Issue[]{
       arr("modules");arr("dependencies");
       const modules=object.modules;
       if(Array.isArray(modules))for(const m of modules)if(!isObj(m)||!validateRelative(m.path)||typeof m.language!=="string"||typeof m.entry_point!=="boolean")issues.push(err("schema",file,"Invalid module path, language or entry_point."));
-      if(Array.isArray(object.dependencies))for(const d of object.dependencies)if(!isObj(d)||typeof d.name!=="string"||!safeName(d.name)||typeof d.ecosystem!=="string"||("constraint" in d&&!safeVersion(d.constraint)))issues.push(err("schema",file,"Invalid dependency name/ecosystem or version constraint."));
+      if(Array.isArray(object.dependencies))for(const d of object.dependencies)if(!isObj(d)||typeof d.name!=="string"||!safeName(d.name)||typeof d.ecosystem!=="string"||("constraint" in d&&!safeVersion(d.constraint))||("indirect" in d&&typeof d.indirect!=="boolean"))issues.push(err("schema",file,"Invalid dependency name/ecosystem, version constraint or indirect flag."));
       if(object.relationships!==undefined){
         if(!Array.isArray(object.relationships))issues.push(err("schema",file,"relationships must be an array."));
         else {const known=new Set(Array.isArray(modules)?modules.filter(isObj).map(m=>m.path):[]);for(const edge of object.relationships)if(!isObj(edge)||!validateRelative(edge.from)||!validateRelative(edge.to)||!known.has(edge.from)||!known.has(edge.to)||edge.kind!=="local-import"||edge.generated!==true)issues.push(err("schema",file,"Invalid local import relationship; endpoints must exist in module inventory."));}
@@ -338,6 +338,7 @@ function validateDocument(name:string,value:unknown):Issue[]{
       if(object.source_coverage!==undefined&&(!isObj(object.source_coverage)||object.source_coverage.kind!=="bounded-lexical-local-reference-v1"||object.source_coverage.unknown!==true||![object.source_coverage.inspected,object.source_coverage.skipped].every(n=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0)))issues.push(err("schema",file,"Invalid source observation coverage."));
       if(!isObj(object.observation)||!/^[0-9a-f]{64}$/.test(String(object.observation.fingerprint))||object.observation.kind!=="bounded-manifest-and-path-metadata")issues.push(err("schema",file,"Expected bounded observation fingerprint."));
       if(!isObj(object.generation)||!isObj(object.generation.snapshot))issues.push(err("schema",file,"Expected generation snapshot."));
+      else if(Array.isArray(object.generation.snapshot.dependencies))for(const d of object.generation.snapshot.dependencies)if(isObj(d)&&"indirect" in d&&typeof d.indirect!=="boolean")issues.push(err("schema",file,"Invalid dependency indirect flag in generation snapshot."));
       break;
     }
     case "run":{

@@ -359,3 +359,32 @@ test('keeps Python import-list lookahead bounded and does not inspect later stat
  await run(r,'init');const graph=await run(r,'graph');
  assert.deepEqual(graph.edges.map((e:any)=>e.to),['control.py','mod13.py']);
 });
+
+test('Go dependency inventory labels explicit indirect requirements without changing other records',async()=>{
+ const r=await root();
+ const mod='module example.invalid/project\nrequire example.invalid/single v1.2.3 // indirect\nrequire (\n example.invalid/direct v1.0.0\n example.invalid/grouped v2.0.0 // indirect; SYNTHETIC_COMMENT\n example.invalid/near v1.0.0 // indirectly used\n example.invalid/note v1.0.0 // not indirect\n)\n';
+ await writeFile(join(r,'go.mod'),mod);
+ await writeFile(join(r,'package.json'),JSON.stringify({dependencies:{react:'1.2.3'}}));
+ assert.equal((await run(r,'init')).ok,true);
+ const a=await readData(r,'.keel/architecture.yaml') as any;
+ const dep=(name:string)=>a.dependencies.find((d:any)=>d.name===name);
+ for(const name of ['single','grouped'])assert.equal(dep('example.invalid/'+name).indirect,true);
+ for(const name of ['direct','near','note'])assert.equal('indirect' in dep('example.invalid/'+name),false);
+ assert.deepEqual(dep('react'),{name:'react',ecosystem:'npm',constraint:'1.2.3',generated:true});
+ assert.deepEqual(a.generation.snapshot.dependencies,a.dependencies);
+ assert.doesNotMatch(JSON.stringify(a),/SYNTHETIC_COMMENT/);
+ assert.equal((await run(r,'verify')).ok,true);
+ await writeFile(join(r,'go.mod'),mod.replace('v1.2.3 // indirect','v1.2.3'));
+ assert.equal((await run(r,'verify')).ok,false);
+ assert.equal((await run(r,'update')).ok,true);
+ assert.equal((await run(r,'verify')).ok,true);
+ const updated=await readData(r,'.keel/architecture.yaml') as any;
+ assert.equal('indirect' in updated.dependencies.find((d:any)=>d.name==='example.invalid/single'),false);
+ updated.dependencies[0].indirect='yes';
+ await writeData(r,'.keel/architecture.yaml',updated,{overwrite:true});
+ assert.equal((await run(r,'lint')).ok,false);
+ delete updated.dependencies[0].indirect;
+ updated.generation.snapshot.dependencies[0].indirect='yes';
+ await writeData(r,'.keel/architecture.yaml',updated,{overwrite:true});
+ assert.equal((await run(r,'lint')).ok,false);
+});
