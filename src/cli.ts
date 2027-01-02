@@ -26,7 +26,7 @@ const HELP_BY_COMMAND:Record<string,string>={
  init:'keel init | keel init --template NAME [--yes] (explicit empty root)',
  verify:'keel verify [--json] — supported metadata and structural drift checks',
  lint:'keel lint [--json] — local document shape and references',
- update:'keel update — update observations; preserve author edits and report conflicts',
+ update:'keel update [--keep-local] — report conflicts by default or keep all manual edits and refresh snapshots',
  doctor:'keel doctor [--fix] — check known tool presence; never install',
  query:'keel query <supported factual question>',
  export:'keel export --format json|md',

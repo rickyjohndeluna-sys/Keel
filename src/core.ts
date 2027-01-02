@@ -447,7 +447,7 @@ async function verify(root:string,observed:boolean):Promise<Obj>{
   return {ok:issues.length===0,mode:observed?"verify":"lint",issues,...(warnings.length?{warnings}:{}),limits:LIMITS};
 }
 
-async function update(root:string):Promise<Obj>{
+async function update(root:string,keepLocal:boolean):Promise<Obj>{
   const {docs,issues}=await coreDocuments(root);
   if(issues.length)return {ok:false,issues,changed:[],limits:LIMITS};
   const o=await observation(root);
@@ -456,6 +456,7 @@ async function update(root:string):Promise<Obj>{
   const newA=generatedArch(o),newR=generatedRun(o);
   const changed:string[]=[];
   const conflicts:Array<{file:string;field:string;message:string}>=[];
+  const conflictMessage="Observed metadata changed. Review all conflicts, then run 'keel update --keep-local' to keep all manual edits and refresh the snapshots.";
   function mergeFields(previous:Obj,generated:Obj,fields:string[],file:string){
     const result={...previous};
     const oldSnapshot=asObj(asObj(previous.generation).snapshot);
@@ -467,14 +468,14 @@ async function update(root:string):Promise<Obj>{
         const current=asObj(previous.commands),old=asObj(oldSnapshot.commands),next=asObj(proposedSnapshot.commands),merged={...current},base={...old};
         for(const action of ACTIONS){
           if(eq(current[action],old[action])) {merged[action]=next[action];base[action]=next[action];}
-          else if(!eq(old[action],next[action])) conflicts.push({file,field:`commands.${action}`,message:"Preserved manual command plan; compare against new observed suggestion."});
+          else if(!keepLocal&&!eq(old[action],next[action])) conflicts.push({file,field:`commands.${action}`,message:conflictMessage});
           else base[action]=next[action];
         }
         result.commands=merged;snapshot.commands=base;
         continue;
       }
       if(eq(previous[field],oldSnapshot[field])){result[field]=generated[field];snapshot[field]=proposedSnapshot[field];}
-      else if(!eq(oldSnapshot[field],proposedSnapshot[field]))conflicts.push({file,field,message:"Preserved manually edited field; observed metadata changed."});
+      else if(!keepLocal&&!eq(oldSnapshot[field],proposedSnapshot[field]))conflicts.push({file,field,message:conflictMessage});
       else snapshot[field]=proposedSnapshot[field];
     }
     result.generation={...asObj(previous.generation),snapshot};
@@ -551,7 +552,11 @@ export async function coreCommand(root:string,args:string[]):Promise<unknown>{
   const [name,...rest]=args;
   if(name==="init"){if(rest.length)throw new Error("Usage: keel init");return init(root);}
   if(name==="verify"||name==="lint"){if(rest.length)throw new Error(`Usage: keel ${name}`);return verify(root,name==="verify");}
-  if(name==="update"){if(rest.length)throw new Error("Usage: keel update");return update(root);}
+  if(name==="update"){
+    const keepLocal=rest.length===1&&rest[0]==="--keep-local";
+    if(rest.length&&!keepLocal)throw new Error("Usage: keel update [--keep-local]");
+    return update(root,keepLocal);
+  }
   if(name==="watch"||name==="guard")return {ok:false,mode:"review-only",note:"No daemon or hook is installed; run keel verify manually or configure a reviewed CI step."};
   if(name==="query"){
     if(!rest.length)throw new Error('Usage: keel query "<question>"');
