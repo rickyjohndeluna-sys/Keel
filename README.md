@@ -8,7 +8,6 @@
 
 [![npm version](https://img.shields.io/npm/v/@uniqueoss/keel?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/@uniqueoss/keel)
 [![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/keel?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/keel)
-[![GitHub stars](https://img.shields.io/github/stars/uniqueopensource/Keel?logo=github&label=stars&color=F5B301)](https://github.com/uniqueopensource/Keel/stargazers)
 [![License](https://img.shields.io/badge/license-Apache%202.0-2EA44F)](LICENSE)
 
 </div>
