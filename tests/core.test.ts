@@ -498,6 +498,55 @@ test('Yarn install plans protect existing locks using static version or format e
  }
 });
 
+test('bun.lock and bun.lockb select Bun plans and keep lockfile bytes untouched',async()=>{
+ for(const [lock,body] of [
+  ['bun.lock','# bun lockfile\n'],
+  ['bun.lockb',Buffer.from([0x00,0xff,0xfe,0x62,0x75,0x6e,0x0d,0x0a])],
+ ] as const){
+  const root=await fixture(),original=Buffer.isBuffer(body)?body:Buffer.from(body);
+  await writeFile(join(root,'package.json'),JSON.stringify({scripts:{start:'not executed',test:'not executed',build:'not executed'}}));
+  await writeFile(join(root,lock),original);
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);assert.equal(init.warnings,undefined);
+  assert.deepEqual(run.commands.install.argv,['bun','install','--frozen-lockfile']);
+  assert.equal(run.commands.install.review_required,true);
+  assert.deepEqual(run.commands.test.argv,['bun','run','test']);
+  assert.deepEqual(run.commands.run.argv,['bun','run','start']);
+  assert.deepEqual(run.commands.build.argv,['bun','run','build']);
+  assert.deepEqual(await readFile(join(root,lock)),original);
+  assert.deepEqual((await core(root,'test')).plan.argv,['bun','run','test']);
+  assert.equal((await core(root,'test')).executed,false);
+  assert.equal((await core(root,'verify')).ok,true);
+  const doctor=await core(root,'doctor');
+  assert.deepEqual(doctor.required_tools,['bun']);
+  assert.equal(doctor.tool_availability.length,1);
+  assert.equal(doctor.tool_availability[0].tool,'bun');
+  assert.ok(['present','not-found'].includes(doctor.tool_availability[0].status));
+  assert.doesNotMatch(JSON.stringify(run),/not executed/);
+ }
+});
+
+test('bun lockfiles and packageManager precedence stay consistent with conflict warnings',async()=>{
+ for(const [field,locks,expected,warn] of [
+  [null,['bun.lock','package-lock.json'],['bun','install','--frozen-lockfile'],false],
+  [null,['bun.lock','bun.lockb'],['bun','install','--frozen-lockfile'],false],
+  ['bun@1.2.3',['bun.lock'],['bun','install','--frozen-lockfile'],false],
+  ['bun@1.2.3',[],['bun','install'],false],
+  ['bun@1.2.3',['bun.lock','package-lock.json'],['bun','install','--frozen-lockfile'],true],
+  ['npm@11.0.0',['bun.lock','package-lock.json'],['npm','ci'],true],
+ ] as const){
+  const root=await fixture();
+  await writeFile(join(root,'package.json'),JSON.stringify({...(field?{packageManager:field}:{}),scripts:{test:'not executed'}}));
+  for(const lock of locks)await writeFile(join(root,lock),'');
+  const init=await core(root,'init'),run=await readData(root,'.keel/run.yaml') as R;
+  assert.equal(init.ok,true);
+  assert.deepEqual(run.commands.install.argv,expected);
+  assert.equal((init.warnings??[]).some((x:R)=>x.code==='package-manager-conflict'),warn);
+  assert.deepEqual((await core(root,'test')).plan.argv,expected[0]==='bun'?['bun','run','test']:['npm','run','test']);
+  assert.equal((await core(root,'verify')).ok,true);
+ }
+});
+
 test('unknown or malformed explicit managers produce no Node plan or raw value; absent fields keep existing behavior',async()=>{
  for(const value of ['unsupported@1.0.0','npm@https://example.invalid/SYNTHETIC_PRIVATE','pnpm',null,42]){
   const root=await fixture();
