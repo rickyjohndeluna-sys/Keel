@@ -118,7 +118,16 @@ function normalizedCandidate(from:string,raw:string):string|null{
 function resolveJS(from:string,raw:string,files:Set<string>):string|null {
   const p=normalizedCandidate(from,raw);if(!p)return null;
   const ext=posix.extname(p);
-  const candidates=ext?[p]:[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
+  if(ext){
+    // Explicit emitted-JavaScript imports may refer to TypeScript sources.
+    // Prefer a real file; otherwise follow only a unique compatible source.
+    if(files.has(p))return p;
+    const alternatives=ext==='.js'?['.ts','.tsx']:ext==='.mjs'?['.mts']:ext==='.cjs'?['.cts']:[];
+    const matches=alternatives.map(e=>p.slice(0,-ext.length)+e).filter(v=>files.has(v));
+    // Match the same ambiguity sentinel used for extensionless alias targets.
+    return matches.length===1?matches[0]:matches.length?'':null;
+  }
+  const candidates=[p,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+e),...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].map(e=>p+'/index'+e)];
   // An empty path stands for several possible files.
   const matches=candidates.filter(v=>files.has(v));return matches.length===1?matches[0]:matches.length?'':null;
 }
@@ -139,13 +148,20 @@ function envNames(tokens:Token[],lang:Language):string[]{
   function seq(i:number,values:string[]){return values.every((v,j)=>tokenIs(t[i+j],v));}
   function literal(i:number){return t[i]?.kind==='literal'?t[i].value:null;}
   const add=(v:string|null|undefined)=>{if(v&&nameOK(v))names.add(v);};
+  // "from os import getenv" binds the reader to the bare name, so a bare call reads the
+  // environment too. Without that import the name means something else and is left alone.
+  const bareGetenv=lang==='Python'&&t.some((_,i)=>seq(i,['from','os','import','getenv']));
   for(let i=0;i<t.length;i++){
     if(i>0&&tokenIs(t[i-1],'.'))continue; // no arbitrary member chain
     if(lang==='JavaScript'||lang==='TypeScript'){
       if(seq(i,['process','.','env','.'])&&t[i+4]?.kind==='word')add(t[i+4].value);
       if(seq(i,['process','.','env','['])&&tokenIs(t[i+5],']'))add(literal(i+4));
+      // Vite and friends expose their variables this way, not through process.env.
+      if(seq(i,['import','.','meta','.','env','.'])&&t[i+6]?.kind==='word')add(t[i+6].value);
+      if(seq(i,['import','.','meta','.','env','['])&&tokenIs(t[i+7],']'))add(literal(i+6));
     }else if(lang==='Python'){
       if(seq(i,['os','.','getenv','('])&&(tokenIs(t[i+5],')')||tokenIs(t[i+5],',')))add(literal(i+4));
+      if(bareGetenv&&seq(i,['getenv','('])&&(tokenIs(t[i+3],')')||tokenIs(t[i+3],',')))add(literal(i+2));
       if(seq(i,['os','.','environ','['])&&tokenIs(t[i+5],']'))add(literal(i+4));
       if(seq(i,['os','.','environ','.','get','('])&&(tokenIs(t[i+7],')')||tokenIs(t[i+7],',')))add(literal(i+6));
     }else if(lang==='Go'&&(seq(i,['os','.','Getenv','('])||seq(i,['os','.','LookupEnv','(']))&&tokenIs(t[i+5],')'))add(literal(i+4));
@@ -292,12 +308,12 @@ function resolveGo(imports:string[],moduleName:string|null,files:Set<string>):st
   // Package imports identify directories. Keep graph endpoints in the file inventory.
   return [...files].filter(v=>v.endsWith('.go')&&!v.endsWith('_test.go')&&directories.has(posix.dirname(v)));
 }
-export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null,inventory:string[]){
+export async function observeLocalMetadata(root:string,modules:LocalModule[],goModule:string|null,inventory:string[],leftOutByName=0){
   const edges:LocalEdge[]=[],environment:EnvironmentReference[]=[];
   const fileByLanguage=(language:string)=>new Set(modules.filter(m=>m.language===language&&!sensitivePath(m.path)).map(m=>m.path));
   const jsFiles=new Set([...fileByLanguage('JavaScript'),...fileByLanguage('TypeScript')]);
   const pythonFiles=fileByLanguage('Python'),goFiles=fileByLanguage('Go');
-  let inspected=0,skipped=0,totalBytes=0,attempted=0;
+  let inspected=0,skipped=leftOutByName,totalBytes=0,attempted=0;
   const aliases=tsconfigAliases(new Set(inventory),async path=>{
     try{
       const text=await readText(root,path),bytes=Buffer.byteLength(text);
