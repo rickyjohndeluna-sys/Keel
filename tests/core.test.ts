@@ -187,6 +187,29 @@ released = 2026-12-31T10:00:00+01:00
  assert.equal(warnings,undefined);
 });
 
+test('pyproject.toml names in a description, keyword or comment are not dependencies, and Poetry tables still are',async()=>{
+ const text=await pythonDependencies('[project]\nname = "x"\nversion = "1"\ndescription = "Small helpers for Django projects"\nkeywords = ["flask"]\ndependencies = ["httpx"]\n# fastapi and pytest mentioned in a comment\n');
+ assert.deepEqual(text.found,['python httpx -']);
+ assert.deepEqual(text.frameworks,[]);
+ const poetry=await pythonDependencies('[project]\nname = "x"\ndescription = "Small helpers for Django projects"\n[tool.poetry.dependencies]\npython = "^3.12"\nfastapi = "^0.115"\nflask = { version = "^3", extras = ["async"] }\n');
+ assert.deepEqual(poetry.found,['python fastapi -','python flask -']);
+ assert.deepEqual(poetry.frameworks,['FastAPI','Flask']);
+});
+
+test('pyproject.toml PDM, Hatch and uv dependency lists are observed',async()=>{
+ const pdm=await pythonDependencies('[project]\nname = "x"\n[tool.pdm.dev-dependencies]\ntest = ["pytest>=8", "httpx>=0.27"]\n');
+ assert.deepEqual(pdm.found,['python httpx >=0.27','python pytest >=8']);
+ const hatch=await pythonDependencies('[project]\nname = "x"\n[tool.hatch.envs.default]\ndependencies = ["pytest>=8", "flask>=3"]\n');
+ assert.deepEqual(hatch.found,['python flask >=3','python pytest >=8']);
+ assert.deepEqual(hatch.frameworks,['Flask']);
+ const uv=await pythonDependencies('[project]\nname = "x"\n[tool.uv]\ndev-dependencies = ["pytest>=8"]\n');
+ assert.deepEqual(uv.found,['python pytest >=8']);
+ const build=await pythonDependencies('[build-system]\nrequires = ["setuptools>=64", "numpy>=2"]\n');
+ assert.deepEqual(build.found,['python numpy >=2','python setuptools >=64']);
+ const script=await pythonDependencies('[project]\nname = "x"\n[tool.hatch.envs.default]\ndependencies = ["pytest>=8"]\n[tool.hatch.envs.default.scripts]\ndependencies = ["make"]\n');
+ assert.deepEqual(script.found,['python pytest >=8']);
+});
+
 test('pyproject.toml of another tool keeps its known names, and a malformed one warns and keeps what was read',async()=>{
  const spaces=await pythonDependencies(`[project]\ndependencies = ["attrs${' '.repeat(200000)}x", "httpx"]\n`);
  assert.deepEqual(spaces.found,['python httpx -']);
