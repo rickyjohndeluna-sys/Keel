@@ -108,7 +108,7 @@ function parseDataForPath(rel:string,raw:string):unknown {
 export async function readData(root:string,rel:string):Promise<unknown>{
  return parseDataForPath(rel,await readText(root,rel));
 }
-export async function writeData(root:string,rel:string,data:unknown,options:{overwrite?:boolean}={}):Promise<void>{
+export function serializeData(rel:string,data:unknown):string {
  validate(data);
  const raw=JSON.stringify(data,null,2)+'\n';
  // Preflight the actual serialized bytes through the same parser and
@@ -116,7 +116,10 @@ export async function writeData(root:string,rel:string,data:unknown,options:{ove
  // This keeps numeric, depth, key, node, root-type, and byte limits aligned
  // even when the restricted YAML and JSON formats differ.
  parseDataForPath(rel,raw);
- await writeText(root,rel,raw,options);
+ return raw;
+}
+export async function writeData(root:string,rel:string,data:unknown,options:{overwrite?:boolean}={}):Promise<void>{
+ await writeText(root,rel,serializeData(rel,data),options);
 }
 export async function listFiles(root:string,rel:string,limit=2000):Promise<string[]>{
  if(!Number.isSafeInteger(limit)||limit<1||limit>20000)throw fault('Invalid file limit');const start=await safePath(root,rel);const rootDir=await base(root);const results:string[]=[];let count=0;

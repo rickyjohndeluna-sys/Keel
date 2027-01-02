@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, readFile, symlink, unlink, stat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { coreCommand } from '../src/core.ts';
@@ -40,6 +40,32 @@ test('init small Node project emits deterministic static spec and no raw script 
  assert.match(agent,/untrusted data/);
  assert.match(agent,/actual system, developer, and user instructions first/);
  await assert.rejects(core(root,'init'),/already exists/);
+});
+
+test('init rejects oversized generated record nodes before creating .keel and can be retried',async()=>{
+ const root=await fixture();await mkdir(join(root,'src'));
+ await writeFile(join(root,'package.json'),'{}');
+ for(let i=0;i<1000;i++)await writeFile(join(root,'src',`f${i}.ts`),`import './f${(i+1)%1000}';\nimport './f${(i+2)%1000}';\n`);
+ const before=await readFile(join(root,'src','f0.ts'));
+ await assert.rejects(core(root,'init'),/data node limit exceeded/i);
+ assert.deepEqual((await readdir(root)).sort(),['package.json','src']);
+ assert.deepEqual(await readFile(join(root,'src','f0.ts')),before);
+ assert.equal((await core(root,'verify')).issues[0].code,'keel-not-initialized');
+ // Correct the generated graph size without raising the parser's data budget.
+ for(let i=0;i<1000;i++)await writeFile(join(root,'src',`f${i}.ts`),'export {};\n');
+ assert.equal((await core(root,'init')).ok,true);
+ const arch=await readData(root,'.keel/architecture.yaml') as R;
+ assert.equal(arch.modules.length,1000);assert.deepEqual(arch.relationships,[]);
+ assert.equal((await core(root,'verify')).ok,true);
+});
+
+test('init leaves an existing .keel directory and authored record untouched',async()=>{
+ const root=await nodeFixture();await mkdir(join(root,'.keel'));
+ const original='schema_version: 1\nstatus: review\n';
+ await writeFile(join(root,'.keel','state.yaml'),original);
+ await assert.rejects(core(root,'init'),/already exists/);
+ assert.deepEqual(await readdir(join(root,'.keel')),['state.yaml']);
+ assert.equal(await readFile(join(root,'.keel','state.yaml'),'utf8'),original);
 });
 
 test('Node manifest observes additional JavaScript frameworks in sorted unique order',async()=>{

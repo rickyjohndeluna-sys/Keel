@@ -1,7 +1,7 @@
 import { checkToolNames } from './doctor.ts';
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
-import { readData, writeData, readText, writeText, safePath, listFiles } from "./safeio.ts";
+import { readData, writeData, readText, writeText, safePath, listFiles, serializeData } from "./safeio.ts";
 import { memorySnapshot, MAX_TEXT } from "./memory.ts";
 import { observeLocalMetadata } from "./observations.ts";
 import { pyprojectRequirements, requirement } from "./pyproject.ts";
@@ -310,10 +310,15 @@ async function init(root:string):Promise<Obj>{
     template:{schema_version:VERSION,template:null,version:null,overrides:[]},
     links:{schema_version:VERSION,links:[]},
   };
-  if(Object.values(records).some(v=>Buffer.byteLength(JSON.stringify(v,null,2)+"\n")>1024*1024))throw new Error("Generated metadata exceeds per-file bounds; no project records were written");
+  // Prepare all canonical record bytes using the normal writeData validation
+  // before creating .keel, so a generated-record limit cannot strand init.
+  let prepared:Array<[string,string]>;
+  try{
+    prepared=Object.entries(records).map(([name,value])=>[doc(name),serializeData(doc(name),value)]);
+  }catch(e){throw new Error("Generated metadata could not be prepared; no project records were written: "+(e instanceof Error?e.message:"invalid data"));}
   await writeText(root,".keel/README.md",READ_ME,{overwrite:false});
   await writeText(root,".keel/AGENTS.md",AGENTS,{overwrite:false});
-  for(const [name,value] of Object.entries(records))await writeData(root,doc(name),value,{overwrite:false});
+  for(const [path,raw] of prepared)await writeText(root,path,raw,{overwrite:false});
   for(const [dir,value] of Object.entries(DIRECTORY_DOCS))await writeText(root,`.keel/${dir}/README.md`,value,{overwrite:false});
   return {ok:true,created:CORE.map(doc).concat([".keel/README.md",".keel/AGENTS.md"],Object.keys(DIRECTORY_DOCS).map(x=>`.keel/${x}/README.md`)),observed:{languages:o.project.languages,frameworks:o.project.frameworks,source_count:o.source_count},...(o.warnings.length?{warnings:o.warnings}:{}),limits:LIMITS};
 }
