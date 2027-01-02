@@ -165,9 +165,9 @@ Those commands update explicit local metadata; they do not execute workflows.
   <a href="https://github.com/4onv" title="4onv"><img src=".github/contributors/4onv.svg" width="40" height="40" alt="4onv"/></a>
   <a href="https://github.com/claude" title="claude"><img src=".github/contributors/claude.svg" width="40" height="40" alt="claude"/></a>
   <a href="https://github.com/Nitjsefnie" title="Nitjsefnie"><img src=".github/contributors/nitjsefnie.svg" width="40" height="40" alt="Nitjsefnie"/></a>
+  <a href="https://github.com/SaltGardenia" title="SaltGardenia"><img src=".github/contributors/saltgardenia.svg" width="40" height="40" alt="SaltGardenia"/></a>
   <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
   <a href="https://github.com/rickyjohndeluna-sys" title="rickyjohndeluna-sys"><img src=".github/contributors/rickyjohndeluna-sys.svg" width="40" height="40" alt="rickyjohndeluna-sys"/></a>
-  <a href="https://github.com/SaltGardenia" title="SaltGardenia"><img src=".github/contributors/saltgardenia.svg" width="40" height="40" alt="SaltGardenia"/></a>
   <a href="https://github.com/Tushar7777op" title="Tushar7777op"><img src=".github/contributors/tushar7777op.svg" width="40" height="40" alt="Tushar7777op"/></a>
   <a href="https://github.com/Beehtrix" title="Beehtrix"><img src=".github/contributors/beehtrix.svg" width="40" height="40" alt="Beehtrix"/></a>
   <a href="https://github.com/Phoenix0531-sudo" title="Phoenix0531-sudo"><img src=".github/contributors/phoenix0531-sudo.svg" width="40" height="40" alt="Phoenix0531-sudo"/></a>
